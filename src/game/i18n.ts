@@ -43,6 +43,8 @@ export interface TranslationBundle {
     soundOn: string;
     muteAria: string;
     unmuteAria: string;
+    installApp: string;
+    updateApp: string;
     startRun: string;
     controlsHint: string;
     mobileControlsHint: string;
@@ -265,6 +267,8 @@ const FR_BUNDLE: TranslationBundle = {
     soundOn: 'Son Activé',
     muteAria: 'Couper le son',
     unmuteAria: 'Activer le son',
+    installApp: 'Installer',
+    updateApp: 'Mettre à jour',
     startRun: 'Lancer la Course',
     controlsHint: "Espace / Haut Sauter · Bas S'accroupir · Échap Pause",
     mobileControlsHint: 'Touchez pour Sauter · Maintenez Baisser',
@@ -771,6 +775,8 @@ const EN_BUNDLE: TranslationBundle = {
     soundOn: 'Sound On',
     muteAria: 'Mute sound',
     unmuteAria: 'Unmute sound',
+    installApp: 'Install',
+    updateApp: 'Update',
     startRun: 'Start Run',
     controlsHint: 'Space / Up Jump · Down Duck · Esc Pause',
     mobileControlsHint: 'Tap to Jump · Hold Duck to Slide',

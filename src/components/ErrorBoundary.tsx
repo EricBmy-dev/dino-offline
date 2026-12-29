@@ -1,5 +1,6 @@
 import { Component, ReactNode } from 'react';
 import { loadProgressSync } from '../game/storage';
+import { reloadApp } from '../pwa';
 
 // Kept separate from i18n.ts so this screen depends on as little game code as possible
 const TEXT = {
@@ -34,7 +35,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         <p className="max-w-sm text-sm">{text.body}</p>
         <button
           type="button"
-          onClick={() => window.location.reload()}
+          onClick={reloadApp}
           className="min-h-[44px] px-5 py-2.5 rounded-lg bg-neutral-900 text-white text-sm font-semibold cursor-pointer"
         >
           {text.reload}

@@ -298,6 +298,12 @@ export default function App() {
   const readyRewards = countReadyRewards(progress.dailyState, progress.achievements);
   const uiWorld = gameState === 'TITLE_MENU' ? getStartWorld(progress) : activeWorld;
 
+  // The browser bar and the installed app's title bar follow the world
+  const skyColor = uiWorld.palette.skyTop;
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', skyColor);
+  }, [skyColor]);
+
   return (
     <main
       className="relative w-screen h-dvh overflow-hidden select-none"

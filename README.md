@@ -3,7 +3,12 @@
 Un jeu de course sans fin façon dinosaure de navigateur : 5 mondes, un tour du monde, un défi du
 jour identique pour tous, des quêtes, des succès, une boutique et des modificateurs de course.
 Tout se passe dans le navigateur : pas de serveur, pas de compte, la progression est enregistrée
-sur l'appareil.
+sur l'appareil. Après une première visite, le jeu se lance sans connexion.
+
+## Installer le jeu
+
+- Chrome ou Edge : bouton « Installer » de l'accueil.
+- iPhone ou iPad : dans Safari, Partager puis « Sur l'écran d'accueil ».
 
 ## Lancer le jeu
 
@@ -31,6 +36,15 @@ npm run dev
 | Pause          | Échap ou P           | Bouton pause              |
 | Changer de monde (accueil) | ← → ou A D | Toucher un monde          |
 
+## Publier
+
+À chaque arrivée sur `main`, GitHub vérifie le jeu puis publie `dist/` sur GitHub Pages
+(`.github/workflows/ci.yml`). Réglage à faire une seule fois : Settings > Pages > Source :
+« GitHub Actions ».
+
+Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accueil propose alors
+« Mettre à jour » ; une course en cours n'est jamais interrompue.
+
 ## Organisation du code
 
 - `src/game/engine/` : le moteur, sans React. `state.ts` contient l'état partagé, `simulation.ts`
@@ -39,6 +53,8 @@ npm run dev
 - `src/game/` : le reste des règles, en fonctions pures : records et fin de course (`progress.ts`),
   boutique et récompenses (`shop.ts`), quêtes, titres, sauvegarde, textes FR/EN.
 - `src/hooks/` : la progression du joueur (`useProgress`) et le clavier (`useKeyboardControls`).
+- `pwa/` : le mode hors ligne (`sw.js` est généré au build) ; `src/pwa.ts` gère l'installation et les
+  mises à jour.
 - `src/components/` : les écrans. `src/App.tsx` relie le tout.
 
 ## À savoir avant de modifier
@@ -49,5 +65,7 @@ npm run dev
   `Math.random()`. Sinon le défi du jour ne serait plus le même pour tous.
 - Ce qui change sans arrêt pendant une course (score, combo, chronos) passe par `game/hud.ts` et
   non par l'état de `App`, pour ne pas redessiner toute l'interface à chaque image.
+- Rien ne doit être chargé depuis un autre site, sinon le jeu ne marche plus hors ligne. L'adresse
+  publique du site n'apparaît que dans `index.html`, pour l'image de partage.
 - La sauvegarde est écrite dans `localStorage` avec une copie dans IndexedDB. Un nouveau champ doit
   avoir une valeur par défaut dans `storage.ts`, pour que les anciennes sauvegardes restent lisibles.
