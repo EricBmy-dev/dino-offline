@@ -386,9 +386,13 @@ export function hydrateProgress(
   };
 }
 
+/** True only if the core save is readable: a corrupted save must not hide the IndexedDB backup. */
 export function hasLocalStorageCoreSave(): boolean {
   try {
-    return localStorage.getItem(PROGRESS_STORAGE_KEY) !== null;
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (raw === null) return false;
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
   } catch {
     return false;
   }

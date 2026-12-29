@@ -99,8 +99,18 @@ function buildEngineLabels(lang: Language): EngineLocalizedLabels {
   };
 }
 
+const RESTORE_TIMEOUT_MS = 3000;
+
 export default function App() {
-  const initialProgress = useRef<SavedProgress>(loadProgressSync());
+  const [loadedProgress] = useState<SavedProgress>(loadProgressSync);
+  const [needsRestore] = useState(() => !hasLocalStorageCoreSave());
+  const initialProgress = useRef<SavedProgress>(loadedProgress);
+  // While the IndexedDB backup is being looked up, nothing may be saved over it
+  const restorePendingRef = useRef(needsRestore);
+  // Enter/Space activate the focused button only when it was reached with Tab,
+  // so a mouse click followed by Space still starts a run
+  const tabNavigationRef = useRef(false);
+  const lastLobbyFocusRef = useRef<HTMLElement | null>(null);
 
   const [playerName, setPlayerName] = useState<string>(initialProgress.current.playerName);
   const [profileCreatedAt, setProfileCreatedAt] = useState<string>(
@@ -270,7 +280,15 @@ export default function App() {
   dailyStateRef.current = dailyState;
   lifetimeStatsRef.current = lifetimeStats;
   achievementsRef.current = achievements;
-  showModalOverlayRef.current = showCustomize || showQuests || showProfile || showModifiers;
+  const modalOpen = showCustomize || showQuests || showProfile || showModifiers;
+  showModalOverlayRef.current = modalOpen;
+
+  // Give keyboard users their place back in the lobby when a modal closes
+  useEffect(() => {
+    if (!modalOpen && tabNavigationRef.current && lastLobbyFocusRef.current?.isConnected) {
+      lastLobbyFocusRef.current.focus();
+    }
+  }, [modalOpen]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -333,6 +351,7 @@ export default function App() {
 
   const persist = useCallback(
     (overrides?: Partial<SavedProgress>) => {
+      if (restorePendingRef.current) return;
       saveProgress(buildProgressSnapshot(overrides));
     },
     [buildProgressSnapshot]
@@ -447,17 +466,24 @@ export default function App() {
     requestPersistentStorage();
 
     // Ensure initial localStorage sync if an existing user already had data or ensure daily rollover persists
-    if (hasLocalStorageCoreSave()) {
+    if (!restorePendingRef.current) {
       saveProgress(initialProgress.current);
     }
 
+    // Never leave the game locked if IndexedDB hangs
+    const restoreTimeout = window.setTimeout(() => {
+      restorePendingRef.current = false;
+    }, RESTORE_TIMEOUT_MS);
+
     void loadProgressBackupFromIndexedDB().then((backup) => {
-      if (cancelled || !backup) return;
-      if (!hasLocalStorageCoreSave()) {
-        if (gameStateRef.current !== 'PLAYING') {
-          applyRestoredProgress(backup);
-          saveProgress(backup);
-        }
+      if (cancelled) return;
+      window.clearTimeout(restoreTimeout);
+      const shouldRestore = restorePendingRef.current;
+      restorePendingRef.current = false;
+      if (!backup) return;
+      if (shouldRestore) {
+        applyRestoredProgress(backup);
+        saveProgress(backup);
         return;
       }
 
@@ -488,6 +514,7 @@ export default function App() {
     const onStorageSync = (e: StorageEvent) => {
       if (e.key !== PROGRESS_STORAGE_KEY && e.key !== GHOSTS_STORAGE_KEY) return;
       if (gameStateRef.current === 'PLAYING') return;
+      if (!hasLocalStorageCoreSave()) return;
       const fresh = loadProgressSync();
       applyRestoredProgress(fresh);
     };
@@ -500,6 +527,7 @@ export default function App() {
     window.addEventListener('pagehide', onPageHide);
     return () => {
       cancelled = true;
+      window.clearTimeout(restoreTimeout);
       window.removeEventListener('storage', onStorageSync);
       window.removeEventListener('pagehide', onPageHide);
     };
@@ -1160,6 +1188,7 @@ export default function App() {
   }, [persist]);
 
   const handleStartRun = useCallback(() => {
+    if (restorePendingRef.current) return;
     const today = getTodayDateKey();
     if (dailyChallengeRef.current.dateKey !== today) {
       const rolledDaily: DailyChallengeState = { dateKey: today, highScore: 0, runs: 0 };
@@ -1347,6 +1376,7 @@ export default function App() {
 
   const handleImportSave = useCallback(
     (imported: SavedProgress) => {
+      restorePendingRef.current = false;
       applyRestoredProgress(imported);
       saveProgress(imported);
       soundSynth.playUnlock();
@@ -1360,6 +1390,7 @@ export default function App() {
       language: languageRef.current,
       muted: mutedRef.current,
     };
+    restorePendingRef.current = false;
     applyRestoredProgress(fresh);
     saveProgress(fresh);
     setLastRunStats(null);
@@ -1371,6 +1402,8 @@ export default function App() {
   // Global keyboard & blur bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Tab') tabNavigationRef.current = true;
+
       if (showModalOverlayRef.current) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -1383,6 +1416,16 @@ export default function App() {
       }
 
       const state = gameStateRef.current;
+
+      if (
+        state !== 'PLAYING' &&
+        tabNavigationRef.current &&
+        (e.code === 'Enter' || e.code === 'Space') &&
+        e.target instanceof Element &&
+        e.target.closest('button, a[href], input, select, textarea')
+      ) {
+        return;
+      }
 
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
         e.preventDefault();
@@ -1464,16 +1507,29 @@ export default function App() {
 
     const onBlur = () => {
       engineRef.current?.clearInputs();
+      handlePause();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) handlePause();
+    };
+
+    const onPointerDown = () => {
+      tabNavigationRef.current = false;
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [
     handlePause,
@@ -1530,42 +1586,49 @@ export default function App() {
 
       {/* Lobby / Title Screen */}
       {gameState === 'TITLE_MENU' && (
-        <LobbyOverlay
-          language={language}
-          selectedMode={selectedMode}
-          selectedWorld={lobbyDisplayWorld}
-          dailyWorld={dailyWorld}
-          dailyChallenge={dailyChallenge}
-          selectedTitle={selectedTitle}
-          selectedModifiers={selectedModifiers}
-          highScores={highScores}
-          relayHighScore={relayHighScore}
-          hasGhost={hasGhost}
-          totalRuns={totalRuns}
-          coins={coins}
-          readyRewards={readyRewards}
-          shieldCharges={shieldCharges}
-          headStartCharges={headStartCharges}
-          muted={muted}
-          onSelectMode={handleSelectMode}
-          onSelectWorld={handleSelectWorld}
-          onStartRun={handleStartRun}
-          onOpenModifiers={() => {
-            soundSynth.playSelect();
-            setShowModifiers(true);
+        <div
+          inert={modalOpen}
+          onFocus={(e) => {
+            lastLobbyFocusRef.current = e.target;
           }}
-          onOpenCustomize={() => {
-            soundSynth.playSelect();
-            setShowCustomize(true);
-          }}
-          onOpenQuests={handleOpenQuests}
-          onOpenProfile={() => {
-            soundSynth.playSelect();
-            setShowProfile(true);
-          }}
-          onToggleMute={handleToggleMute}
-          onToggleLanguage={handleToggleLanguage}
-        />
+        >
+          <LobbyOverlay
+            language={language}
+            selectedMode={selectedMode}
+            selectedWorld={lobbyDisplayWorld}
+            dailyWorld={dailyWorld}
+            dailyChallenge={dailyChallenge}
+            selectedTitle={selectedTitle}
+            selectedModifiers={selectedModifiers}
+            highScores={highScores}
+            relayHighScore={relayHighScore}
+            hasGhost={hasGhost}
+            totalRuns={totalRuns}
+            coins={coins}
+            readyRewards={readyRewards}
+            shieldCharges={shieldCharges}
+            headStartCharges={headStartCharges}
+            muted={muted}
+            onSelectMode={handleSelectMode}
+            onSelectWorld={handleSelectWorld}
+            onStartRun={handleStartRun}
+            onOpenModifiers={() => {
+              soundSynth.playSelect();
+              setShowModifiers(true);
+            }}
+            onOpenCustomize={() => {
+              soundSynth.playSelect();
+              setShowCustomize(true);
+            }}
+            onOpenQuests={handleOpenQuests}
+            onOpenProfile={() => {
+              soundSynth.playSelect();
+              setShowProfile(true);
+            }}
+            onToggleMute={handleToggleMute}
+            onToggleLanguage={handleToggleLanguage}
+          />
+        </div>
       )}
 
       {/* Active Play HUD */}

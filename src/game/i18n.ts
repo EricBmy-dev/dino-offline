@@ -227,6 +227,8 @@ export interface TranslationBundle {
     importBtn: string;
     importSuccess: string;
     importError: string;
+    importPrompt: (coins: number, runs: number) => string;
+    importConfirmBtn: string;
     resetBtn: string;
     resetPrompt: string;
     resetConfirmBtn: string;
@@ -489,6 +491,9 @@ const FR_BUNDLE: TranslationBundle = {
     importBtn: 'Importer JSON',
     importSuccess: 'Sauvegarde importée avec succès.',
     importError: 'Fichier invalide ou corrompu.',
+    importPrompt: (coins, runs) =>
+      `Remplacer votre progression actuelle par cette sauvegarde (${coins} pièces, ${runs} courses) ?`,
+    importConfirmBtn: 'Remplacer ma progression',
     resetBtn: 'Réinitialiser le profil',
     resetPrompt: 'Effacer définitivement toutes vos données locales sur ce navigateur ?',
     resetConfirmBtn: 'Confirmer la réinitialisation',
@@ -987,6 +992,9 @@ const EN_BUNDLE: TranslationBundle = {
     importBtn: 'Import JSON',
     importSuccess: 'Save backup imported successfully.',
     importError: 'Invalid or corrupted save file.',
+    importPrompt: (coins, runs) =>
+      `Replace your current progress with this save (${coins} coins, ${runs} runs)?`,
+    importConfirmBtn: 'Replace My Progress',
     resetBtn: 'Reset Local Data',
     resetPrompt: 'Permanently erase all local records, coins, and unlocks on this browser?',
     resetConfirmBtn: 'Confirm Reset',

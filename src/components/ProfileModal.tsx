@@ -105,6 +105,7 @@ export function ProfileModal({
   const [draftName, setDraftName] = useState(playerName);
   const [saveNotice, setSaveNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingImport, setPendingImport] = useState<SavedProgress | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const p = world.palette;
@@ -173,6 +174,8 @@ export function ProfileModal({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setPendingImport(null);
+    setSaveNotice(null);
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -182,15 +185,21 @@ export function ProfileModal({
         setSaveNotice({ kind: 'err', text: t.profile.importError });
         return;
       }
-      onImportSave(parsed);
-      setDraftName(parsed.playerName);
       setConfirmReset(false);
-      setSaveNotice({ kind: 'ok', text: t.profile.importSuccess });
+      setPendingImport(parsed);
     };
     reader.onerror = () => {
       setSaveNotice({ kind: 'err', text: t.profile.importError });
     };
     reader.readAsText(file);
+  };
+
+  const handleConfirmImport = () => {
+    if (!pendingImport) return;
+    onImportSave(pendingImport);
+    setDraftName(pendingImport.playerName);
+    setPendingImport(null);
+    setSaveNotice({ kind: 'ok', text: t.profile.importSuccess });
   };
 
   return (
@@ -861,6 +870,40 @@ export function ProfileModal({
                     className="hidden"
                   />
                 </div>
+
+                {pendingImport && (
+                  <div className="mt-4 space-y-3">
+                    <p className="text-xs font-medium">
+                      {t.profile.importPrompt(pendingImport.coins, pendingImport.totalRuns)}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmImport}
+                        className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                        style={{
+                          backgroundColor: p.uiAccent,
+                          color: p.uiAccentText,
+                        }}
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{t.profile.importConfirmBtn}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPendingImport(null)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap"
+                        style={{
+                          borderColor: p.uiSurfaceBorder,
+                          color: p.uiText,
+                        }}
+                      >
+                        {t.profile.cancelEdit}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {saveNotice && (
                   <p
