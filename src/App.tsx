@@ -28,6 +28,7 @@ import {
   evaluateAchievements,
   getTodayDateKey,
 } from './game/quests';
+import { getGhostKey, getRecordKey, withoutDaily } from './game/records';
 import {
   createDefaultProgress,
   GHOSTS_STORAGE_KEY,
@@ -141,6 +142,9 @@ export default function App() {
   const [dailyChallenge, setDailyChallenge] = useState<DailyChallengeState>(
     initialProgress.current.dailyChallenge
   );
+  const [modifiedScores, setModifiedScores] = useState<Partial<Record<string, number>>>(
+    initialProgress.current.modifiedScores
+  );
   const [ghostRuns, setGhostRuns] = useState<Partial<Record<string, GhostSample[]>>>(
     initialProgress.current.ghostRuns
   );
@@ -224,6 +228,7 @@ export default function App() {
   const highScoresRef = useRef<Record<WorldId, number>>(highScores);
   const relayHighScoreRef = useRef<number>(relayHighScore);
   const dailyChallengeRef = useRef<DailyChallengeState>(dailyChallenge);
+  const modifiedScoresRef = useRef<Partial<Record<string, number>>>(modifiedScores);
   const ghostRunsRef = useRef<Partial<Record<string, GhostSample[]>>>(ghostRuns);
   const mutedRef = useRef<boolean>(muted);
   const totalRunsRef = useRef<number>(totalRuns);
@@ -260,6 +265,7 @@ export default function App() {
   highScoresRef.current = highScores;
   relayHighScoreRef.current = relayHighScore;
   dailyChallengeRef.current = dailyChallenge;
+  modifiedScoresRef.current = modifiedScores;
   ghostRunsRef.current = ghostRuns;
   mutedRef.current = muted;
   totalRunsRef.current = totalRuns;
@@ -303,14 +309,26 @@ export default function App() {
       : selectedMode === 'daily'
       ? dailyWorld
       : currentSoloWorld;
+  // Runs with modifiers compete against their own records
+  const isModified = selectedModifiers.length > 0;
+  const activeRecordKey = getRecordKey(selectedMode, selectedWorldId);
+  const shownHighScores = isModified
+    ? (Object.fromEntries(WORLDS.map((w) => [w.id, modifiedScores[w.id] ?? 0])) as Record<
+        WorldId,
+        number
+      >)
+    : highScores;
+  const shownRelayHighScore = isModified ? (modifiedScores.relay ?? 0) : relayHighScore;
+  const shownDailyChallenge = isModified
+    ? { ...dailyChallenge, highScore: modifiedScores.daily ?? 0 }
+    : dailyChallenge;
   const activeHighScore =
     selectedMode === 'relay'
-      ? relayHighScore
+      ? shownRelayHighScore
       : selectedMode === 'daily'
-      ? dailyChallenge.highScore
-      : (highScores[selectedWorldId] ?? 0);
-  const activeGhostKey =
-    selectedMode === 'relay' ? 'relay' : selectedMode === 'daily' ? 'daily' : selectedWorldId;
+      ? shownDailyChallenge.highScore
+      : (shownHighScores[selectedWorldId] ?? 0);
+  const activeGhostKey = getGhostKey(activeRecordKey, isModified);
   const hasGhost = (ghostRuns[activeGhostKey]?.length ?? 0) >= 2;
   const readyRewards = countReadyRewards(dailyState, achievements);
 
@@ -325,6 +343,7 @@ export default function App() {
       highScores: overrides?.highScores ?? highScoresRef.current,
       relayHighScore: overrides?.relayHighScore ?? relayHighScoreRef.current,
       dailyChallenge: overrides?.dailyChallenge ?? dailyChallengeRef.current,
+      modifiedScores: overrides?.modifiedScores ?? modifiedScoresRef.current,
       ghostRuns: overrides?.ghostRuns ?? ghostRunsRef.current,
       muted: overrides?.muted ?? mutedRef.current,
       totalRuns: overrides?.totalRuns ?? totalRunsRef.current,
@@ -357,6 +376,37 @@ export default function App() {
     [buildProgressSnapshot]
   );
 
+  /** Best score and ghost to beat for the selected mode, world and modifiers. */
+  const getActiveRecord = useCallback((): { best: number; ghost: GhostSample[] } => {
+    const mode = selectedModeRef.current;
+    const worldId = selectedWorldIdRef.current;
+    const modified = selectedModifiersRef.current.length > 0;
+    const key = getRecordKey(mode, worldId);
+    const standardBest =
+      mode === 'relay'
+        ? relayHighScoreRef.current
+        : mode === 'daily'
+        ? dailyChallengeRef.current.highScore
+        : (highScoresRef.current[worldId] ?? 0);
+    return {
+      best: modified ? (modifiedScoresRef.current[key] ?? 0) : standardBest,
+      ghost: ghostRunsRef.current[getGhostKey(key, modified)] ?? [],
+    };
+  }, []);
+
+  /** Starts a new daily challenge if the date changed, forgetting yesterday's records. */
+  const rollDailyChallenge = useCallback((): boolean => {
+    const today = getTodayDateKey();
+    if (dailyChallengeRef.current.dateKey === today) return false;
+    dailyChallengeRef.current = { dateKey: today, highScore: 0, runs: 0 };
+    modifiedScoresRef.current = withoutDaily(modifiedScoresRef.current);
+    ghostRunsRef.current = withoutDaily(ghostRunsRef.current);
+    setDailyChallenge(dailyChallengeRef.current);
+    setModifiedScores(modifiedScoresRef.current);
+    setGhostRuns(ghostRunsRef.current);
+    return true;
+  }, []);
+
   const applyRestoredProgress = useCallback((data: SavedProgress) => {
     playerNameRef.current = data.playerName;
     profileCreatedAtRef.current = data.profileCreatedAt;
@@ -367,6 +417,7 @@ export default function App() {
     highScoresRef.current = data.highScores;
     relayHighScoreRef.current = data.relayHighScore;
     dailyChallengeRef.current = data.dailyChallenge;
+    modifiedScoresRef.current = data.modifiedScores;
     ghostRunsRef.current = data.ghostRuns;
     mutedRef.current = data.muted;
     totalRunsRef.current = data.totalRuns;
@@ -408,6 +459,7 @@ export default function App() {
     setHighScores(data.highScores);
     setRelayHighScore(data.relayHighScore);
     setDailyChallenge(data.dailyChallenge);
+    setModifiedScores(data.modifiedScores);
     setGhostRuns(data.ghostRuns);
     setMuted(data.muted);
     setTotalRuns(data.totalRuns);
@@ -430,20 +482,7 @@ export default function App() {
     setAchievements(data.achievements);
 
     soundSynth.setMuted(data.muted);
-    const modeBest =
-      data.selectedMode === 'relay'
-        ? data.relayHighScore
-        : data.selectedMode === 'daily'
-        ? data.dailyChallenge.highScore
-        : (data.highScores[data.selectedWorld] ?? 0);
-    const modeGhost =
-      data.ghostRuns[
-        data.selectedMode === 'relay'
-          ? 'relay'
-          : data.selectedMode === 'daily'
-          ? 'daily'
-          : data.selectedWorld
-      ] ?? [];
+    const record = getActiveRecord();
     engineRef.current?.setLocalizedLabels(buildEngineLabels(data.language));
     engineRef.current?.setDailyChallenge(
       getDailyChallengeSeed(data.dailyChallenge.dateKey),
@@ -456,9 +495,9 @@ export default function App() {
       (data.hatTints ?? {})[data.selectedHat] ?? null
     );
     engineRef.current?.setUpgrades(data.magnetLevel, data.coinGreedLevel);
-    engineRef.current?.setWorld(soloWorld, data.highScores[data.selectedWorld] ?? 0);
-    engineRef.current?.setGameMode(data.selectedMode, modeBest, modeGhost);
-  }, []);
+    engineRef.current?.setWorld(soloWorld, record.best);
+    engineRef.current?.setGameMode(data.selectedMode, record.best, record.ghost);
+  }, [getActiveRecord]);
 
   // Request durable browser storage, restore IndexedDB backup if localStorage was wiped, and sync tabs
   useEffect(() => {
@@ -500,13 +539,7 @@ export default function App() {
       if (recoveredGhost) {
         ghostRunsRef.current = mergedGhosts;
         setGhostRuns(mergedGhosts);
-        const key =
-          selectedModeRef.current === 'relay'
-            ? 'relay'
-            : selectedModeRef.current === 'daily'
-            ? 'daily'
-            : selectedWorldIdRef.current;
-        engineRef.current?.setGhostRun(mergedGhosts[key] ?? []);
+        engineRef.current?.setGhostRun(getActiveRecord().ghost);
         persist({ ghostRuns: mergedGhosts });
       }
     });
@@ -531,7 +564,7 @@ export default function App() {
       window.removeEventListener('storage', onStorageSync);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [applyRestoredProgress, persist]);
+  }, [applyRestoredProgress, getActiveRecord, persist]);
 
   // Initialize isolated 60fps Canvas Engine once
   useEffect(() => {
@@ -542,15 +575,7 @@ export default function App() {
     const startSoloWorld = WORLD_MAP[selectedWorldIdRef.current];
     const startMode = selectedModeRef.current;
     const startDailyWorld = getDailyChallengeWorld(dailyChallengeRef.current.dateKey);
-    const startGhostKey =
-      startMode === 'relay' ? 'relay' : startMode === 'daily' ? 'daily' : startSoloWorld.id;
-    const startHighScore =
-      startMode === 'relay'
-        ? relayHighScoreRef.current
-        : startMode === 'daily'
-        ? dailyChallengeRef.current.highScore
-        : (highScoresRef.current[startSoloWorld.id] ?? 0);
-    const startGhost = ghostRunsRef.current[startGhostKey] ?? [];
+    const { best: startHighScore, ghost: startGhost } = getActiveRecord();
 
     const engine = new DinoEngine(
       canvas,
@@ -603,65 +628,44 @@ export default function App() {
           const isDaily = stats.mode === 'daily';
           const wId = selectedWorldIdRef.current;
           const today = getTodayDateKey();
-          const sameDailyDate = dailyChallengeRef.current.dateKey === today;
+          const modified = stats.modifiers.length > 0;
+          const recordKey = getRecordKey(stats.mode, wId);
 
-          const prevBest = isRelay
-            ? relayHighScoreRef.current
-            : isDaily
-            ? sameDailyDate
-              ? dailyChallengeRef.current.highScore
-              : 0
-            : (highScoresRef.current[wId] ?? 0);
+          rollDailyChallenge();
+          const prevBest = getActiveRecord().best;
           const isNewBest = stats.score > prevBest && stats.score > 0;
+          const nextBest = Math.max(prevBest, stats.score);
 
+          const nextModifiedScores = modified
+            ? { ...modifiedScoresRef.current, [recordKey]: nextBest }
+            : modifiedScoresRef.current;
           const nextScores =
-            isRelay || isDaily
+            modified || isRelay || isDaily
               ? highScoresRef.current
-              : {
-                  ...highScoresRef.current,
-                  [wId]: Math.max(prevBest, stats.score),
-                };
-          const nextRelayBest = isRelay
-            ? Math.max(prevBest, stats.score)
-            : relayHighScoreRef.current;
+              : { ...highScoresRef.current, [wId]: nextBest };
+          const nextRelayBest = isRelay && !modified ? nextBest : relayHighScoreRef.current;
           const nextDailyChallenge: DailyChallengeState = isDaily
             ? {
                 dateKey: today,
-                highScore: Math.max(prevBest, stats.score),
-                runs: (sameDailyDate ? dailyChallengeRef.current.runs : 0) + 1,
+                highScore: modified ? dailyChallengeRef.current.highScore : nextBest,
+                runs: dailyChallengeRef.current.runs + 1,
               }
-            : sameDailyDate
-            ? dailyChallengeRef.current
-            : { dateKey: today, highScore: 0, runs: 0 };
+            : dailyChallengeRef.current;
 
-          const ghostKey = isRelay ? 'relay' : isDaily ? 'daily' : wId;
-          let nextGhostRuns = { ...ghostRunsRef.current };
-          if (!sameDailyDate && nextGhostRuns.daily) {
-            delete nextGhostRuns.daily;
-          }
+          let nextGhostRuns = ghostRunsRef.current;
           if (isNewBest && recordedGhost.length >= 2) {
             nextGhostRuns = {
               ...nextGhostRuns,
-              [ghostKey]: recordedGhost,
+              [getGhostKey(recordKey, modified)]: recordedGhost,
             };
-            engineRef.current?.setGhostRun(recordedGhost);
-          } else if (!sameDailyDate && isDaily) {
-            engineRef.current?.setGhostRun([]);
           }
 
           const nextRuns = totalRunsRef.current + 1;
           const nextCoins = coinsRef.current + stats.totalCoinsEarned;
-          const questWorldId = isRelay
-            ? activeWorldRef.current.id
-            : isDaily
-            ? getDailyChallengeWorld(today).id
-            : wId;
-
           const questEval = applyRunToQuestsAndStats(
             dailyStateRef.current,
             lifetimeStatsRef.current,
             achievementsRef.current,
-            questWorldId,
             stats,
             nextRuns,
             unlockedSkinsRef.current,
@@ -680,7 +684,11 @@ export default function App() {
           highScoresRef.current = nextScores;
           relayHighScoreRef.current = nextRelayBest;
           dailyChallengeRef.current = nextDailyChallenge;
+          modifiedScoresRef.current = nextModifiedScores;
           ghostRunsRef.current = nextGhostRuns;
+          const nextRecord = getActiveRecord();
+          engineRef.current?.setHighScore(nextRecord.best);
+          engineRef.current?.setGhostRun(nextRecord.ghost);
           totalRunsRef.current = nextRuns;
           coinsRef.current = nextCoins;
           unlockedTitlesRef.current = nextUnlockedTitles;
@@ -688,6 +696,7 @@ export default function App() {
           setHighScores(nextScores);
           setRelayHighScore(nextRelayBest);
           setDailyChallenge(nextDailyChallenge);
+          setModifiedScores(nextModifiedScores);
           setGhostRuns(nextGhostRuns);
           setTotalRuns(nextRuns);
           setCoins(nextCoins);
@@ -712,6 +721,7 @@ export default function App() {
             highScores: nextScores,
             relayHighScore: nextRelayBest,
             dailyChallenge: nextDailyChallenge,
+            modifiedScores: nextModifiedScores,
             ghostRuns: nextGhostRuns,
             totalRuns: nextRuns,
             coins: nextCoins,
@@ -747,27 +757,14 @@ export default function App() {
       engine.stopLoop();
       engineRef.current = null;
     };
-  }, [persist]);
+  }, [getActiveRecord, persist, rollDailyChallenge]);
 
   const handleSelectMode = useCallback(
     (mode: GameMode) => {
       selectedModeRef.current = mode;
       setSelectedMode(mode);
       const today = getTodayDateKey();
-      const sameDailyDate = dailyChallengeRef.current.dateKey === today;
-      let curDaily = dailyChallengeRef.current;
-      let curGhosts = ghostRunsRef.current;
-      if (!sameDailyDate) {
-        curDaily = { dateKey: today, highScore: 0, runs: 0 };
-        dailyChallengeRef.current = curDaily;
-        setDailyChallenge(curDaily);
-        if (curGhosts.daily) {
-          curGhosts = { ...curGhosts };
-          delete curGhosts.daily;
-          ghostRunsRef.current = curGhosts;
-          setGhostRuns(curGhosts);
-        }
-      }
+      rollDailyChallenge();
       const nextDailyWorld = getDailyChallengeWorld(today);
       engineRef.current?.setDailyChallenge(getDailyChallengeSeed(today), nextDailyWorld);
 
@@ -779,20 +776,12 @@ export default function App() {
           : WORLD_MAP[selectedWorldIdRef.current];
       activeWorldRef.current = targetWorld;
       setActiveWorld(targetWorld);
-      const modeBest =
-        mode === 'relay'
-          ? relayHighScoreRef.current
-          : mode === 'daily'
-          ? curDaily.highScore
-          : (highScoresRef.current[selectedWorldIdRef.current] ?? 0);
-      const modeGhost =
-        curGhosts[mode === 'relay' ? 'relay' : mode === 'daily' ? 'daily' : selectedWorldIdRef.current] ??
-        [];
-      engineRef.current?.setGameMode(mode, modeBest, modeGhost);
+      const record = getActiveRecord();
+      engineRef.current?.setGameMode(mode, record.best, record.ghost);
       soundSynth.playSelect();
-      persist({ selectedMode: mode, dailyChallenge: curDaily, ghostRuns: curGhosts });
+      persist({ selectedMode: mode });
     },
-    [persist]
+    [getActiveRecord, persist, rollDailyChallenge]
   );
 
   const handleSelectWorld = useCallback(
@@ -802,14 +791,13 @@ export default function App() {
       const world = WORLD_MAP[worldId];
       activeWorldRef.current = world;
       setActiveWorld(world);
-      const worldBest = highScoresRef.current[worldId] ?? 0;
-      const worldGhost = ghostRunsRef.current[worldId] ?? [];
-      engineRef.current?.setWorld(world, worldBest);
-      engineRef.current?.setGhostRun(worldGhost);
+      const record = getActiveRecord();
+      engineRef.current?.setWorld(world, record.best);
+      engineRef.current?.setGhostRun(record.ghost);
       soundSynth.playSelect();
       persist({ selectedWorld: worldId });
     },
-    [persist]
+    [getActiveRecord, persist]
   );
 
   const handleSelectOrUnlockSkin = useCallback(
@@ -1190,22 +1178,13 @@ export default function App() {
   const handleStartRun = useCallback(() => {
     if (restorePendingRef.current) return;
     const today = getTodayDateKey();
-    if (dailyChallengeRef.current.dateKey !== today) {
-      const rolledDaily: DailyChallengeState = { dateKey: today, highScore: 0, runs: 0 };
-      dailyChallengeRef.current = rolledDaily;
-      setDailyChallenge(rolledDaily);
-      const nextGhosts = { ...ghostRunsRef.current };
-      if (nextGhosts.daily) {
-        delete nextGhosts.daily;
-        ghostRunsRef.current = nextGhosts;
-        setGhostRuns(nextGhosts);
-      }
+    if (rollDailyChallenge()) {
       const nextDailyWorld = getDailyChallengeWorld(today);
       engineRef.current?.setDailyChallenge(getDailyChallengeSeed(today), nextDailyWorld);
       if (selectedModeRef.current === 'daily') {
         engineRef.current?.setGameMode('daily', 0, []);
       }
-      persist({ dailyChallenge: rolledDaily, ghostRuns: nextGhosts });
+      persist();
     }
 
     const isHardcore = selectedModifiersRef.current.includes('hardcore-zero-error');
@@ -1254,28 +1233,32 @@ export default function App() {
     setGameState('PLAYING');
     engineRef.current?.startNewRun(useShield, useHeadStart, selectedModifiersRef.current);
     soundSynth.playSelect();
-  }, [persist]);
+  }, [persist, rollDailyChallenge]);
+
+  const applyModifiers = useCallback(
+    (next: RunModifierId[]) => {
+      selectedModifiersRef.current = next;
+      setSelectedModifiers(next);
+      const record = getActiveRecord();
+      engineRef.current?.setHighScore(record.best);
+      engineRef.current?.setGhostRun(record.ghost);
+      soundSynth.playSelect();
+      persist({ selectedModifiers: next });
+    },
+    [getActiveRecord, persist]
+  );
 
   const handleToggleModifier = useCallback(
     (id: RunModifierId) => {
       const current = selectedModifiersRef.current;
-      const next = current.includes(id)
-        ? current.filter((m) => m !== id)
-        : [...current, id];
-      selectedModifiersRef.current = next;
-      setSelectedModifiers(next);
-      soundSynth.playSelect();
-      persist({ selectedModifiers: next });
+      applyModifiers(
+        current.includes(id) ? current.filter((m) => m !== id) : [...current, id]
+      );
     },
-    [persist]
+    [applyModifiers]
   );
 
-  const handleClearModifiers = useCallback(() => {
-    selectedModifiersRef.current = [];
-    setSelectedModifiers([]);
-    soundSynth.playSelect();
-    persist({ selectedModifiers: [] });
-  }, [persist]);
+  const handleClearModifiers = useCallback(() => applyModifiers([]), [applyModifiers]);
 
   const handlePause = useCallback(() => {
     if (gameStateRef.current === 'PLAYING') {
@@ -1553,33 +1536,14 @@ export default function App() {
       {/* Isolated 60fps Canvas Viewport */}
       <div
         className="absolute inset-0 touch-none"
-        onMouseDown={() => {
-          if (gameState === 'PLAYING') {
-            engineRef.current?.handleJumpDown();
-          }
+        onPointerDown={(e) => {
+          if (gameState !== 'PLAYING' || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          engineRef.current?.handleJumpDown();
         }}
-        onMouseUp={() => {
-          if (gameState === 'PLAYING') {
-            engineRef.current?.handleJumpUp();
-          }
-        }}
-        onTouchStart={(e) => {
-          if (gameState === 'PLAYING') {
-            e.preventDefault();
-            engineRef.current?.handleJumpDown();
-          }
-        }}
-        onTouchEnd={(e) => {
-          if (gameState === 'PLAYING') {
-            e.preventDefault();
-            engineRef.current?.handleJumpUp();
-          }
-        }}
-        onTouchCancel={() => {
-          if (gameState === 'PLAYING') {
-            engineRef.current?.handleJumpUp();
-          }
-        }}
+        onPointerUp={() => engineRef.current?.handleJumpUp()}
+        onPointerCancel={() => engineRef.current?.handleJumpUp()}
+        onContextMenu={(e) => e.preventDefault()}
       >
         <canvas ref={canvasRef} className="block w-full h-full touch-none" />
       </div>
@@ -1597,11 +1561,11 @@ export default function App() {
             selectedMode={selectedMode}
             selectedWorld={lobbyDisplayWorld}
             dailyWorld={dailyWorld}
-            dailyChallenge={dailyChallenge}
+            dailyChallenge={shownDailyChallenge}
             selectedTitle={selectedTitle}
             selectedModifiers={selectedModifiers}
-            highScores={highScores}
-            relayHighScore={relayHighScore}
+            highScores={shownHighScores}
+            relayHighScore={shownRelayHighScore}
             hasGhost={hasGhost}
             totalRuns={totalRuns}
             coins={coins}
@@ -1655,10 +1619,10 @@ export default function App() {
           muted={muted}
           onPause={handlePause}
           onToggleMute={handleToggleMute}
-          onTouchJumpStart={() => engineRef.current?.handleJumpDown()}
-          onTouchJumpEnd={() => engineRef.current?.handleJumpUp()}
-          onTouchDuckStart={() => engineRef.current?.handleDuckDown()}
-          onTouchDuckEnd={() => engineRef.current?.handleDuckUp()}
+          onJumpStart={() => engineRef.current?.handleJumpDown()}
+          onJumpEnd={() => engineRef.current?.handleJumpUp()}
+          onDuckStart={() => engineRef.current?.handleDuckDown()}
+          onDuckEnd={() => engineRef.current?.handleDuckUp()}
         />
       )}
 
@@ -1778,6 +1742,7 @@ export default function App() {
           relayHighScore={relayHighScore}
           dailyChallenge={dailyChallenge}
           dailyWorld={dailyWorld}
+          modifiedScores={modifiedScores}
           ghostRuns={ghostRuns}
           totalRuns={totalRuns}
           lifetimeStats={lifetimeStats}

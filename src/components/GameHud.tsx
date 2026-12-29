@@ -47,10 +47,10 @@ interface GameHudProps {
   muted: boolean;
   onPause: () => void;
   onToggleMute: () => void;
-  onTouchJumpStart: () => void;
-  onTouchJumpEnd: () => void;
-  onTouchDuckStart: () => void;
-  onTouchDuckEnd: () => void;
+  onJumpStart: () => void;
+  onJumpEnd: () => void;
+  onDuckStart: () => void;
+  onDuckEnd: () => void;
 }
 
 export function GameHud({
@@ -75,10 +75,10 @@ export function GameHud({
   muted,
   onPause,
   onToggleMute,
-  onTouchJumpStart,
-  onTouchJumpEnd,
-  onTouchDuckStart,
-  onTouchDuckEnd,
+  onJumpStart,
+  onJumpEnd,
+  onDuckStart,
+  onDuckEnd,
 }: GameHudProps) {
   const p = world.palette;
   const t = getTranslations(language);
@@ -106,7 +106,6 @@ export function GameHud({
             <button
               type="button"
               onClick={onPause}
-              onTouchStart={(e) => e.stopPropagation()}
               aria-label={t.hud.pauseAria}
               className="inline-flex items-center justify-center min-w-[42px] min-h-[42px] px-2.5 rounded-lg border text-xs font-medium transition-transform duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
               style={{
@@ -121,7 +120,6 @@ export function GameHud({
             <button
               type="button"
               onClick={onToggleMute}
-              onTouchStart={(e) => e.stopPropagation()}
               aria-label={muted ? t.lobby.unmuteAria : t.lobby.muteAria}
               className="inline-flex items-center justify-center min-w-[42px] min-h-[42px] px-2.5 rounded-lg border text-xs font-medium transition-transform duration-150 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
               style={{
@@ -365,20 +363,14 @@ export function GameHud({
       <div className="hidden max-sm:flex [@media(pointer:coarse)]:flex items-end justify-between gap-4 w-full pointer-events-auto pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
-          onTouchStart={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onTouchDuckStart();
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            onDuckStart();
           }}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onTouchDuckEnd();
-          }}
-          onTouchCancel={(e) => {
-            e.stopPropagation();
-            onTouchDuckEnd();
-          }}
+          onPointerUp={onDuckEnd}
+          onPointerCancel={onDuckEnd}
+          onContextMenu={(e) => e.preventDefault()}
           className="min-w-[116px] min-h-[56px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 touch-none select-none"
           style={{
             backgroundColor: p.uiSurface,
@@ -392,20 +384,14 @@ export function GameHud({
 
         <button
           type="button"
-          onTouchStart={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onTouchJumpStart();
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            onJumpStart();
           }}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onTouchJumpEnd();
-          }}
-          onTouchCancel={(e) => {
-            e.stopPropagation();
-            onTouchJumpEnd();
-          }}
+          onPointerUp={onJumpEnd}
+          onPointerCancel={onJumpEnd}
+          onContextMenu={(e) => e.preventDefault()}
           className="min-w-[128px] min-h-[56px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 active:scale-95 touch-none select-none"
           style={{
             backgroundColor: p.uiAccent,

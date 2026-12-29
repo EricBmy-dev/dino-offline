@@ -62,6 +62,21 @@ const BOSS_TOTAL_PASSES = 3;
 const GHOST_SAMPLE_STEP = 0.1;
 const MAX_GHOST_SAMPLES = 1800;
 
+// The simulation always advances by the same step, whatever the screen refresh rate
+const SIM_STEP = 1 / 60;
+// Distance (game units) between the dino and the right edge, identical on every screen so that
+// everyone gets the same time to react. The camera zooms to fit it.
+const LOOKAHEAD = 640;
+const MIN_DINO_X = 44;
+const MAX_DINO_X = 360;
+// Past this distance behind the dino, anything is off screen on every device
+const EXIT_DISTANCE = MAX_DINO_X + 60;
+// Hazards land / erupt at least this far ahead of the dino, even at top speed
+const HAZARD_REVEAL_TRAVEL = 380;
+
+/** Separate random sequences, so that one never shifts another in the daily challenge. */
+type RandomStream = 'obstacles' | 'hazards' | 'events';
+
 export interface EngineCallbacks {
   onScoreChange: (score: number, milestoneActive: boolean) => void;
   onRunCoinsChange: (coins: number) => void;
@@ -94,12 +109,12 @@ export class DinoEngine {
   private selectedSoloWorld: WorldConfig;
   private dailyWorld: WorldConfig = getDailyChallengeWorld();
   private dailySeed = getDailyChallengeSeed();
-  private prngState = 1;
+  private prngStates: Record<RandomStream, number> = { obstacles: 1, hazards: 1, events: 1 };
   private callbacks: EngineCallbacks;
 
   private mode: GameMode = 'world';
   private relayIndex = 0;
-  private biomesVisited = 1;
+  private worldsVisited: WorldId[] = [];
   private biomeBannerAlpha = 0;
 
   private labels: EngineLocalizedLabels = {
@@ -123,12 +138,15 @@ export class DinoEngine {
   private gameState: GameState = 'TITLE_MENU';
   private rafId: number | null = null;
   private lastTimestamp = 0;
+  private simAccumulator = 0;
+  private scrollSpeed = 0;
   private timeSec = 0;
   private runTimeSec = 0;
 
   private width = 1200;
   private height = 720;
   private dpr = 1;
+  private viewScale = 1;
   private groundY = 520;
 
   private speed = 420;
@@ -157,6 +175,7 @@ export class DinoEngine {
   private queuedHighFlyer = false;
 
   private runCoins = 0;
+  private trackCoins = 0;
   private skinId: SkinId = 'biome-classic';
   private hatId: HatId = 'none';
   private hatTint: string | null = null;
@@ -323,17 +342,28 @@ export class DinoEngine {
 
   public resize() {
     const rect = this.canvas.parentElement?.getBoundingClientRect();
-    this.width = Math.max(320, Math.floor(rect?.width ?? window.innerWidth));
-    this.height = Math.max(320, Math.floor(rect?.height ?? window.innerHeight));
+    const cssWidth = Math.max(320, Math.floor(rect?.width ?? window.innerWidth));
+    const cssHeight = Math.max(320, Math.floor(rect?.height ?? window.innerHeight));
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
+    this.canvas.width = Math.floor(cssWidth * this.dpr);
+    this.canvas.height = Math.floor(cssHeight * this.dpr);
+    this.canvas.style.width = `${cssWidth}px`;
+    this.canvas.style.height = `${cssHeight}px`;
 
+    // width/height are in game units: wide screens show more behind the dino, never more ahead
+    this.width = Math.max(MIN_DINO_X + LOOKAHEAD, Math.min(MAX_DINO_X + LOOKAHEAD, cssWidth));
+    this.viewScale = cssWidth / this.width;
+    this.height = cssHeight / this.viewScale;
     this.groundY = Math.round(this.height * 0.74);
-    this.dino.x = this.width < 640 ? 44 : Math.min(120, Math.round(this.width * 0.11));
+
+    // Everything on the track is placed relative to the dino: move it all together
+    const shift = this.width - LOOKAHEAD - this.dino.x;
+    this.dino.x += shift;
+    for (const list of [this.obstacles, this.coins, this.hazards, this.callouts]) {
+      for (const item of list) item.x += shift;
+    }
+    this.alphaBoss.x += shift;
   }
 
   public setLocalizedLabels(labels: EngineLocalizedLabels) {
@@ -421,7 +451,12 @@ export class DinoEngine {
     useHeadStart = false,
     modifiers: RunModifierId[] = []
   ) {
-    this.prngState = this.dailySeed >>> 0 || 1;
+    this.prngStates = {
+      obstacles: this.dailySeed >>> 0,
+      hazards: (this.dailySeed ^ 0x9e3779b9) >>> 0,
+      events: (this.dailySeed ^ 0x3c6ef372) >>> 0,
+    };
+    this.simAccumulator = 0;
     this.activeModifiers = [...modifiers];
     const hasHardcore = this.activeModifiers.includes('hardcore-zero-error');
     const effectiveShield = hasHardcore ? false : useShield;
@@ -430,21 +465,19 @@ export class DinoEngine {
     if (this.mode === 'relay') {
       this.world = WORLDS[0];
       this.relayIndex = 0;
-      this.biomesVisited = 1;
       soundSynth.setPitchScale(this.world.audioPitchOffset);
       this.callbacks.onActiveWorldChange(this.world);
     } else if (this.mode === 'daily') {
       this.world = this.dailyWorld;
-      this.biomesVisited = 1;
       soundSynth.setPitchScale(this.world.audioPitchOffset);
       this.callbacks.onActiveWorldChange(this.world);
     } else {
       this.world = this.selectedSoloWorld;
-      this.biomesVisited = 1;
       soundSynth.setPitchScale(this.world.audioPitchOffset);
       this.callbacks.onActiveWorldChange(this.world);
     }
 
+    this.worldsVisited = [this.world.id];
     this.resetEntities(true, effectiveShield, effectiveHeadStart);
     if (this.mode === 'relay' || this.mode === 'daily') {
       this.biomeBannerAlpha = 1.45;
@@ -452,14 +485,22 @@ export class DinoEngine {
     this.gameState = 'PLAYING';
   }
 
-  private rand(): number {
+  private rand(stream: RandomStream): number {
     if (this.mode !== 'daily') {
       return Math.random();
     }
-    let t = (this.prngState += 0x6d2b79f5);
+    let t = (this.prngStates[stream] += 0x6d2b79f5);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /**
+   * What drives difficulty and events. In the daily challenge it ignores bonus points, otherwise
+   * a near miss would change the rest of the course.
+   */
+  private getCourseProgress(): number {
+    return this.mode === 'daily' ? this.scrollDist / 44 : this.distanceScore;
   }
 
   private emitSpecialEventStatus() {
@@ -499,7 +540,7 @@ export class DinoEngine {
     const hasChaos = forPlay && this.activeModifiers.includes('chaos-waves');
 
     this.dino = this.createInitialDino();
-    this.dino.x = this.width < 640 ? 44 : Math.min(120, Math.round(this.width * 0.11));
+    this.dino.x = this.width - LOOKAHEAD;
     this.obstacles = [];
     this.coins = [];
     this.hazards = [];
@@ -515,6 +556,7 @@ export class DinoEngine {
     this.milestoneFlashTimer = 0;
     this.obstaclesCleared = 0;
     this.runCoins = 0;
+    this.trackCoins = 0;
     this.difficultyTier = 1;
     this.lastReportedMult = hasTurbo ? 1.5 : 1.0;
     this.queuedHighFlyer = false;
@@ -555,7 +597,7 @@ export class DinoEngine {
     this.alphaBoss.active = false;
     this.alphaBoss.pass = 0;
 
-    this.hazardCooldown = (7 + this.rand() * 4) * (hasChaos ? 0.65 : 1.0);
+    this.hazardCooldown = (7 + this.rand('hazards') * 4) * (hasChaos ? 0.65 : 1.0);
     this.weatherAlertTimer = 0;
     this.setHazardAlert('none');
 
@@ -590,9 +632,11 @@ export class DinoEngine {
     const tick = (now: number) => {
       const rawDt = (now - this.lastTimestamp) / 1000;
       this.lastTimestamp = now;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
-
-      this.update(dt);
+      this.simAccumulator += Math.min(Math.max(rawDt, 0), 0.05);
+      while (this.simAccumulator >= SIM_STEP) {
+        this.simAccumulator -= SIM_STEP;
+        this.update(SIM_STEP);
+      }
       this.render();
       this.rafId = requestAnimationFrame(tick);
     };
@@ -806,10 +850,10 @@ export class DinoEngine {
     }
   }
 
-  private sampleGhostAtCurrentTime(): { d: number; y: number; duck: boolean } | null {
+  private sampleGhost(timeSec: number): { d: number; y: number; duck: boolean } | null {
     const arr = this.ghostPlayback;
     if (arr.length < 2) return null;
-    const rawIdx = this.runTimeSec / GHOST_SAMPLE_STEP;
+    const rawIdx = timeSec / GHOST_SAMPLE_STEP;
     const idx = Math.floor(rawIdx);
     if (idx >= arr.length - 1) {
       const last = arr[arr.length - 1];
@@ -834,6 +878,7 @@ export class DinoEngine {
 
   private update(dt: number) {
     this.timeSec += dt;
+    this.scrollSpeed = 0;
 
     if (this.flashAlpha > 0) {
       this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.4);
@@ -874,11 +919,12 @@ export class DinoEngine {
             difficultyTier: this.difficultyTier,
             isNewBest,
             coinsCollected: this.runCoins,
+            trackCoins: this.trackCoins,
             distanceBonusCoins,
             totalCoinsEarned,
             nearMissCount: this.nearMissCount,
             maxCombo: this.maxCombo,
-            biomesVisited: this.biomesVisited,
+            worldsVisited: [...this.worldsVisited],
             frenziesCleared: this.frenziesCleared,
             frenzyBonusCoins: this.frenzyBonusCoins,
             beatGhost: this.hadGhostAtStart && isNewBest,
@@ -895,6 +941,7 @@ export class DinoEngine {
     // Lobby idle live camera pan + playful micro-hops & subtle squash/dust
     if (this.gameState === 'TITLE_MENU') {
       const idleSpeed = 165;
+      this.scrollSpeed = idleSpeed;
       this.scrollDist += idleSpeed * dt;
 
       if (this.dino.isGrounded) {
@@ -982,7 +1029,7 @@ export class DinoEngine {
       }
     }
 
-    const preScore = Math.floor(this.distanceScore);
+    const preScore = Math.floor(this.getCourseProgress());
     const nextTier =
       preScore >= 850 ? 5 : preScore >= 500 ? 4 : preScore >= 250 ? 3 : preScore >= 100 ? 2 : 1;
 
@@ -1025,15 +1072,17 @@ export class DinoEngine {
       this.peakSpeed = effectiveSpeed;
     }
 
+    this.scrollSpeed = effectiveSpeed;
     this.scrollDist += effectiveSpeed * dt;
     this.distanceScore += (effectiveSpeed / 44) * dt;
     const currentIntScore = Math.floor(this.distanceScore);
+    const courseProgress = Math.floor(this.getCourseProgress());
 
     // Frenzy / Rush Wave progression every 600 points (defers if a 1,000-pt Special Event is active)
     if (
       this.frenzyPhase === 'none' &&
       this.specialEventPhase === 'none' &&
-      currentIntScore >= this.nextFrenzyScore
+      courseProgress >= this.nextFrenzyScore
     ) {
       this.frenzyPhase = 'warning';
       this.frenzyTimer = FRENZY_WARNING_DURATION;
@@ -1063,7 +1112,7 @@ export class DinoEngine {
         this.frenziesCleared += 1;
         this.nextFrenzyScore = Math.max(
           this.nextFrenzyScore + FRENZY_STEP_SCORE,
-          (Math.floor(this.distanceScore / FRENZY_STEP_SCORE) + 1) * FRENZY_STEP_SCORE
+          (Math.floor(this.getCourseProgress() / FRENZY_STEP_SCORE) + 1) * FRENZY_STEP_SCORE
         );
         this.distanceScore += 75;
         this.runCoins += 6;
@@ -1113,7 +1162,7 @@ export class DinoEngine {
       });
     }
 
-    const ghostState = this.sampleGhostAtCurrentTime();
+    const ghostState = this.sampleGhost(this.runTimeSec);
     if (ghostState) {
       const isGhostAhead = ghostState.d > this.scrollDist + 6;
       if (this.wasGhostAhead === true && !isGhostAhead && this.runTimeSec > 2.5) {
@@ -1133,8 +1182,10 @@ export class DinoEngine {
       const targetIdx = targetStep % WORLDS.length;
       if (targetIdx !== this.relayIndex) {
         this.relayIndex = targetIdx;
-        this.biomesVisited = Math.min(WORLDS.length, targetStep + 1);
         this.world = WORLDS[targetIdx];
+        if (!this.worldsVisited.includes(this.world.id)) {
+          this.worldsVisited.push(this.world.id);
+        }
         soundSynth.setPitchScale(this.world.audioPitchOffset);
         soundSynth.playBiomeShift();
         this.flashAlpha = 0.22;
@@ -1268,12 +1319,12 @@ export class DinoEngine {
     this.hazardCooldown -= dt;
     if (
       this.hazardCooldown <= 0 &&
-      currentIntScore >= (hasChaos ? 35 : 60) &&
+      courseProgress >= (hasChaos ? 35 : 60) &&
       this.headStartTimer <= 0 &&
       this.specialEventKind !== 'alpha-boss' &&
       this.nextObstacleDist > 120
     ) {
-      this.triggerWorldHazard();
+      this.triggerWorldHazard(effectiveSpeed);
     }
 
     // Obstacle Spawning (paused during Alpha Boss sweeps; slightly relaxed during Golden Starfall)
@@ -1281,7 +1332,7 @@ export class DinoEngine {
     if (!isBossEncounter) {
       this.nextObstacleDist -= effectiveSpeed * dt;
       if (this.nextObstacleDist <= 0) {
-        const spawned = this.spawnObstacle(currentIntScore);
+        const spawned = this.spawnObstacle(courseProgress);
         const tierTighten = (this.difficultyTier - 1) * 16;
         const rawMinGap = Math.max(200, 268 - tierTighten) + effectiveSpeed * 0.31;
         const rawMaxGap = rawMinGap + Math.max(95, 225 - (this.difficultyTier - 1) * 28);
@@ -1296,12 +1347,12 @@ export class DinoEngine {
         if (
           (this.difficultyTier >= 3 || this.frenzyPhase === 'active') &&
           spawned.kind !== 'air-flyer' &&
-          this.rand() < (this.frenzyPhase === 'active' ? 0.38 : 0.28)
+          this.rand('obstacles') < (this.frenzyPhase === 'active' ? 0.38 : 0.28)
         ) {
           this.queuedHighFlyer = true;
           this.nextObstacleDist = Math.max(205, 230 + (effectiveSpeed - this.world.baseSpeed) * 0.16);
         } else {
-          this.nextObstacleDist = minGap + this.rand() * (maxGap - minGap);
+          this.nextObstacleDist = minGap + this.rand('obstacles') * (maxGap - minGap);
         }
       }
     }
@@ -1318,7 +1369,7 @@ export class DinoEngine {
 
       if (obs.kind === 'air-flyer') {
         if (obs.waveAmp > 0) {
-          obs.y = obs.baseY + Math.sin(this.timeSec * 3.6 + obs.wavePhase) * obs.waveAmp;
+          obs.y = obs.baseY + Math.sin(this.runTimeSec * 3.6 + obs.wavePhase) * obs.waveAmp;
         }
         obs.flapTimer += dt;
         if (obs.flapTimer >= 0.14) {
@@ -1353,7 +1404,7 @@ export class DinoEngine {
         }
       }
 
-      if (obs.x + obs.width < -60) {
+      if (obs.x + obs.width < this.dino.x - EXIT_DISTANCE) {
         this.obstacles.splice(i, 1);
       }
     }
@@ -1495,7 +1546,7 @@ export class DinoEngine {
         }
       }
 
-      if (h.x + h.width < -80) {
+      if (h.x + h.width < this.dino.x - EXIT_DISTANCE) {
         this.hazards.splice(i, 1);
         if (this.hazards.length === 0 && this.weatherAlertTimer <= 0) {
           this.setHazardAlert('none');
@@ -1538,6 +1589,7 @@ export class DinoEngine {
         if (dx * dx + dy * dy <= (coin.radius + 3) * (coin.radius + 3)) {
           coin.collected = true;
           this.runCoins += 1;
+          this.trackCoins += 1;
           this.callbacks.onRunCoinsChange(this.runCoins);
           soundSynth.playCoin();
           for (let p = 0; p < 6; p++) {
@@ -1561,7 +1613,7 @@ export class DinoEngine {
     }
 
     // 1,000-pt Special Events (Golden Starfall & Alpha Pterodactyl Mini-Boss)
-    this.updateSpecialEvents(dt, currentIntScore, effectiveSpeed, dinoBoxes);
+    this.updateSpecialEvents(dt, courseProgress, effectiveSpeed, dinoBoxes);
   }
 
   private startNextBossPass(passNum: number) {
@@ -1570,7 +1622,7 @@ export class DinoEngine {
         ? this.alphaBoss.lane === 'high'
           ? 'low'
           : 'high'
-        : this.rand() < 0.5
+        : this.rand('events') < 0.5
         ? 'high'
         : 'low';
     this.alphaBoss.active = true;
@@ -1593,14 +1645,14 @@ export class DinoEngine {
 
   private updateSpecialEvents(
     dt: number,
-    currentIntScore: number,
+    courseProgress: number,
     effectiveSpeed: number,
     dinoBoxes: Hitbox[]
   ) {
     if (
       this.specialEventPhase === 'none' &&
       this.frenzyPhase === 'none' &&
-      currentIntScore >= this.nextEventScore
+      courseProgress >= this.nextEventScore
     ) {
       const nextKind: SpecialEventKind =
         this.eventCycleIndex % 2 === 0 ? 'starfall' : 'alpha-boss';
@@ -1654,7 +1706,7 @@ export class DinoEngine {
           collected: false,
           bobOffset: arcPhase,
         });
-        if (this.rand() < 0.45) {
+        if (this.rand('events') < 0.45) {
           this.coins.push({
             id: this.coinIdCounter++,
             x: this.width + 52,
@@ -1666,13 +1718,13 @@ export class DinoEngine {
         }
         // Golden star particle shower
         this.spawnParticle(
-          this.width * (0.25 + this.rand() * 0.75),
+          this.width * (0.25 + Math.random() * 0.75),
           14,
           -effectiveSpeed * 0.55,
-          170 + this.rand() * 90,
+          170 + Math.random() * 90,
           3.5,
           0.95,
-          this.rand() > 0.4 ? '#FDE047' : '#F59E0B',
+          Math.random() > 0.4 ? '#FDE047' : '#F59E0B',
           'ambient',
           3
         );
@@ -1686,7 +1738,7 @@ export class DinoEngine {
         this.distanceScore += 100;
         this.nextEventScore = Math.max(
           this.nextEventScore + SPECIAL_EVENT_STEP_SCORE,
-          (Math.floor(this.distanceScore / SPECIAL_EVENT_STEP_SCORE) + 1) * SPECIAL_EVENT_STEP_SCORE
+          (Math.floor(this.getCourseProgress() / SPECIAL_EVENT_STEP_SCORE) + 1) * SPECIAL_EVENT_STEP_SCORE
         );
         this.eventCycleIndex += 1;
         this.spawnCallout(
@@ -1730,7 +1782,7 @@ export class DinoEngine {
         this.alphaBoss.flapFrame = this.alphaBoss.flapFrame === 0 ? 1 : 0;
       }
 
-      const bossSpeed = Math.max(effectiveSpeed * 1.55, 760);
+      const bossSpeed = this.getBossSpeed(effectiveSpeed);
       this.alphaBoss.x -= bossSpeed * dt;
 
       if (Math.random() > 0.35) {
@@ -1770,7 +1822,7 @@ export class DinoEngine {
         }
       }
 
-      if (this.alphaBoss.x + this.alphaBoss.width < -60) {
+      if (this.alphaBoss.x + this.alphaBoss.width < this.dino.x - EXIT_DISTANCE) {
         if (this.alphaBoss.pass < this.alphaBoss.totalPasses) {
           this.startNextBossPass(this.alphaBoss.pass + 1);
         } else {
@@ -1787,7 +1839,7 @@ export class DinoEngine {
           this.nextObstacleDist = 360;
           this.nextEventScore = Math.max(
             this.nextEventScore + SPECIAL_EVENT_STEP_SCORE,
-            (Math.floor(this.distanceScore / SPECIAL_EVENT_STEP_SCORE) + 1) *
+            (Math.floor(this.getCourseProgress() / SPECIAL_EVENT_STEP_SCORE) + 1) *
               SPECIAL_EVENT_STEP_SCORE
           );
           this.eventCycleIndex += 1;
@@ -1817,16 +1869,21 @@ export class DinoEngine {
     }
   }
 
-  private triggerWorldHazard() {
+  private getBossSpeed(effectiveSpeed: number): number {
+    return Math.max(effectiveSpeed * 1.55, 760);
+  }
+
+  private triggerWorldHazard(effectiveSpeed: number) {
     const frenzyFactor = this.frenzyPhase === 'active' ? 0.65 : 1.0;
     const chaosFactor = this.activeModifiers.includes('chaos-waves') ? 0.65 : 1.0;
     const cooldownFactor = frenzyFactor * chaosFactor;
     if (this.world.id === 'classic-desert') {
       this.weatherAlertTimer = 3.6;
       this.setHazardAlert('sandstorm');
-      this.hazardCooldown = (16 + this.rand() * 6) * cooldownFactor;
+      this.hazardCooldown = (16 + this.rand('hazards') * 6) * cooldownFactor;
     } else if (this.world.id === 'volcanic-cinder') {
       const startX = this.width + 60;
+      const eruptIn = Math.min(0.72, HAZARD_REVEAL_TRAVEL / effectiveSpeed);
       this.hazards.push({
         id: this.hazardIdCounter++,
         kind: 'magma-plume',
@@ -1836,21 +1893,21 @@ export class DinoEngine {
         vy: 0,
         width: 28,
         height: 46,
-        timer: 0.72,
-        maxTimer: 0.72,
+        timer: eruptIn,
+        maxTimer: eruptIn,
         warned: true,
         erupted: false,
         passed: false,
         minClearance: 999,
       });
       this.setHazardAlert('eruption');
-      this.hazardCooldown = (10 + this.rand() * 5) * cooldownFactor;
+      this.hazardCooldown = (10 + this.rand('hazards') * 5) * cooldownFactor;
       this.nextObstacleDist = Math.max(this.nextObstacleDist, 230);
     } else if (this.world.id === 'arctic-glacier') {
-      const dir: HazardAlertKind = this.rand() < 0.5 ? 'tailwind' : 'headwind';
+      const dir: HazardAlertKind = this.rand('hazards') < 0.5 ? 'tailwind' : 'headwind';
       this.weatherAlertTimer = 3.8;
       this.setHazardAlert(dir);
-      this.hazardCooldown = (14 + this.rand() * 5) * cooldownFactor;
+      this.hazardCooldown = (14 + this.rand('hazards') * 5) * cooldownFactor;
     } else if (this.world.id === 'kyoto-dusk') {
       const sx = this.width + 45;
       this.hazards.push({
@@ -1887,11 +1944,12 @@ export class DinoEngine {
       }
       this.weatherAlertTimer = 3.2;
       this.setHazardAlert('sakura-wind');
-      this.hazardCooldown = (12 + this.rand() * 5) * cooldownFactor;
+      this.hazardCooldown = (12 + this.rand('hazards') * 5) * cooldownFactor;
     } else if (this.world.id === 'lunar-orbit') {
-      const startY = Math.max(180, this.groundY * 0.66);
+      const startY = 300;
       const vx = -this.speed * 0.72;
-      const vy = -255;
+      const landIn = Math.min(1.15, HAZARD_REVEAL_TRAVEL / -vx);
+      const vy = -startY / landIn;
       this.hazards.push({
         id: this.hazardIdCounter++,
         kind: 'lunar-meteor',
@@ -1909,7 +1967,7 @@ export class DinoEngine {
         minClearance: 999,
       });
       this.setHazardAlert('meteor');
-      this.hazardCooldown = (9.5 + this.rand() * 5) * cooldownFactor;
+      this.hazardCooldown = (9.5 + this.rand('hazards') * 5) * cooldownFactor;
       this.nextObstacleDist = Math.max(this.nextObstacleDist, 220);
     }
   }
@@ -1978,7 +2036,7 @@ export class DinoEngine {
         ? Math.min(0.52, (inFrenzy ? 0.28 : hasChaos ? 0.24 : 0.16) + (tier - 1) * 0.07)
         : 0;
       const clusterChance = canSpawnCluster ? Math.min(0.32, 0.14 + (tier - 1) * 0.04) : 0;
-      const roll = this.rand();
+      const roll = this.rand('obstacles');
 
       if (roll < flyerChance) {
         kind = 'air-flyer';
@@ -1996,7 +2054,7 @@ export class DinoEngine {
     let y = 0;
     let waveAmp = 0;
     let speedMult = 1.0;
-    const variant = Math.floor(this.rand() * 3);
+    const variant = Math.floor(this.rand('obstacles') * 3);
 
     if (kind === 'ground-small') {
       width = variant === 1 ? 38 : 26;
@@ -2011,17 +2069,17 @@ export class DinoEngine {
       width = 46;
       height = 30;
       if (forceHighFlyer) {
-        y = this.rand() < 0.5 ? 74 : 98;
+        y = this.rand('obstacles') < 0.5 ? 74 : 98;
       } else {
         const altitudes = tier >= 3 ? [18, 38, 74, 98, 86] : [18, 38, 72];
-        y = altitudes[Math.floor(this.rand() * altitudes.length)];
+        y = altitudes[Math.floor(this.rand('obstacles') * altitudes.length)];
       }
       const isHigh = y >= 70;
       speedMult = isHigh ? 1.1 + (tier - 1) * 0.025 : 1.06 + (tier - 1) * 0.015;
-      waveAmp = isHigh && (tier >= 3 || inFrenzy) ? 6 + this.rand() * 5 : 0;
+      waveAmp = isHigh && (tier >= 3 || inFrenzy) ? 6 + this.rand('obstacles') * 5 : 0;
     }
 
-    const obsX = this.width + 40;
+    const obsX = this.dino.x + LOOKAHEAD + 40;
     const obs: Obstacle = {
       id: this.obstacleIdCounter++,
       kind,
@@ -2030,7 +2088,7 @@ export class DinoEngine {
       y,
       baseY: y,
       waveAmp,
-      wavePhase: this.rand() * Math.PI * 2,
+      wavePhase: this.rand('obstacles') * Math.PI * 2,
       speedMult,
       width,
       height,
@@ -2041,7 +2099,7 @@ export class DinoEngine {
     };
     this.obstacles.push(obs);
 
-    if (this.rand() < 0.62) {
+    if (this.rand('obstacles') < 0.62) {
       if (kind === 'air-flyer') {
         const coinY = y >= 36 ? 20 : 94;
         for (let c = 0; c < 2; c++) {
@@ -2054,7 +2112,7 @@ export class DinoEngine {
             bobOffset: c * 0.7,
           });
         }
-      } else if (this.rand() < 0.6) {
+      } else if (this.rand('obstacles') < 0.6) {
         const peakY = height + 44;
         this.coins.push(
           {
@@ -2209,7 +2267,15 @@ export class DinoEngine {
   private render() {
     const ctx = this.ctx;
     ctx.save();
-    ctx.scale(this.dpr, this.dpr);
+    ctx.scale(this.dpr * this.viewScale, this.dpr * this.viewScale);
+    // Keep in-game text readable when the camera zooms out on phones
+    const textScale = Math.max(1, 1 / this.viewScale);
+
+    // Draw where things will be at this exact moment, between two simulation steps,
+    // so motion stays smooth at any refresh rate
+    const lead = this.scrollSpeed > 0 ? this.simAccumulator : 0;
+    const leadDist = this.scrollSpeed * lead;
+    const scroll = this.scrollDist + leadDist;
 
     if (this.shakeTimer > 0) {
       const decay = this.shakeTimer / 0.32;
@@ -2238,7 +2304,7 @@ export class DinoEngine {
       this.world,
       this.width,
       this.groundY,
-      this.scrollDist,
+      scroll,
       this.nightBlend,
       this.timeSec,
       this.sceneryProps
@@ -2267,15 +2333,15 @@ export class DinoEngine {
       this.width,
       this.height,
       this.groundY,
-      this.scrollDist,
+      scroll,
       this.nightBlend
     );
 
     // Draw Ghost Runner silhouette behind obstacles and Dino
     if (this.gameState === 'PLAYING' || this.gameState === 'PAUSED') {
-      const ghost = this.sampleGhostAtCurrentTime();
+      const ghost = this.sampleGhost(this.runTimeSec + lead);
       if (ghost) {
-        const ghostX = this.dino.x + (ghost.d - this.scrollDist);
+        const ghostX = this.dino.x + (ghost.d - scroll);
         if (ghostX >= -60 && ghostX <= this.width + 60) {
           drawGhostDino(
             ctx,
@@ -2286,12 +2352,13 @@ export class DinoEngine {
             this.groundY,
             this.timeSec,
             this.labels.ghost,
-            isInverted
+            isInverted,
+            textScale
           );
         } else if (ghostX > this.width + 60) {
-          const leadMeters = Math.max(1, Math.round((ghost.d - this.scrollDist) / 44));
+          const leadMeters = Math.max(1, Math.round((ghost.d - scroll) / 44));
           ctx.save();
-          ctx.font = '700 11px "JetBrains Mono", monospace';
+          ctx.font = `700 ${11 * textScale}px "JetBrains Mono", monospace`;
           ctx.textAlign = 'right';
           ctx.fillStyle = this.world.palette.isDarkTheme ? '#38BDF8' : '#0284C7';
           ctx.globalAlpha = 0.78;
@@ -2308,14 +2375,26 @@ export class DinoEngine {
     }
 
     for (let i = 0; i < this.hazards.length; i++) {
-      drawWorldHazard(ctx, this.hazards[i], this.groundY, this.timeSec);
+      const h = this.hazards[i];
+      const falling = h.kind === 'lunar-meteor' && h.y > 0;
+      const dx = falling ? h.vx * lead : -leadDist * (h.kind === 'sakura-swirl' ? 1.12 : 1);
+      const dy = falling ? -h.vy * lead : 0;
+      ctx.translate(dx, dy);
+      drawWorldHazard(ctx, h, this.groundY, this.timeSec);
+      ctx.translate(-dx, -dy);
     }
 
     for (let i = 0; i < this.obstacles.length; i++) {
+      const dx = -leadDist * this.obstacles[i].speedMult;
+      ctx.translate(dx, 0);
       drawObstacle(ctx, this.obstacles[i], this.world, this.groundY, this.nightBlend, this.timeSec);
+      ctx.translate(-dx, 0);
     }
 
     if (this.alphaBoss.active) {
+      const dx =
+        this.alphaBoss.phase === 'swoop' ? -this.getBossSpeed(this.scrollSpeed) * lead : 0;
+      ctx.translate(dx, 0);
       drawAlphaBoss(
         ctx,
         this.alphaBoss,
@@ -2324,12 +2403,21 @@ export class DinoEngine {
         this.timeSec,
         this.labels.alphaDuck,
         this.labels.alphaJump,
-        isInverted
+        isInverted,
+        textScale
       );
+      ctx.translate(-dx, 0);
     }
 
+    ctx.translate(-leadDist, 0);
     for (let i = 0; i < this.coins.length; i++) {
       drawCoin(ctx, this.coins[i], this.groundY, this.timeSec);
+    }
+    ctx.translate(leadDist, 0);
+
+    const simY = this.dino.y;
+    if (!this.dino.isGrounded) {
+      this.dino.y = Math.max(0, simY + this.dino.vy * lead);
     }
 
     drawDino(
@@ -2346,8 +2434,9 @@ export class DinoEngine {
       this.gameState === 'TITLE_MENU',
       this.hatTint
     );
+    this.dino.y = simY;
     drawParticles(ctx, this.particles);
-    drawFloatingCallouts(ctx, this.callouts, isInverted);
+    drawFloatingCallouts(ctx, this.callouts, isInverted, textScale);
 
     if (isInverted) {
       ctx.restore();
@@ -2360,7 +2449,8 @@ export class DinoEngine {
         this.labels.worldNames[this.world.id],
         this.width,
         this.groundY,
-        this.biomeBannerAlpha
+        this.biomeBannerAlpha,
+        textScale
       );
     }
 

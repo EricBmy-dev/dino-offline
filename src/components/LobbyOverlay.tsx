@@ -116,7 +116,9 @@ export function LobbyOverlay({
               ·
             </span>
             <span className="whitespace-nowrap shrink-0">
-              <span className="hidden sm:inline">{t.lobby.best} </span>
+              <span className="hidden sm:inline">
+                {selectedModifiers.length > 0 ? t.lobby.bestModified : t.lobby.best}{' '}
+              </span>
               {String(activeBest).padStart(5, '0')}
             </span>
             <span className="shrink-0" aria-hidden="true">

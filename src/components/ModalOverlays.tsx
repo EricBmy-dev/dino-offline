@@ -141,6 +141,9 @@ export function GameOverModal({
   const t = getTranslations(language);
   const worldName = t.worlds[world.id].name;
   const modBonusPct = computeModifierBonusPct(stats.modifiers ?? []);
+  // The three parts always add up to the total
+  const bonusCoins = stats.coinsCollected - stats.trackCoins + stats.distanceBonusCoins;
+  const modifierCoins = stats.totalCoinsEarned - stats.trackCoins - bonusCoins;
   const starfallsCleared = Math.max(0, (stats.eventsCleared ?? 0) - (stats.bossesDefeated ?? 0));
 
   return (
@@ -289,7 +292,7 @@ export function GameOverModal({
             <CoinIcon size={15} />
             <span>{t.gameOver.earned(stats.totalCoinsEarned)}</span>
             <span className="font-sans font-normal" style={{ color: p.uiMuted }}>
-              {t.gameOver.breakdown(stats.coinsCollected, stats.distanceBonusCoins)}
+              {t.gameOver.breakdown(stats.trackCoins, bonusCoins, modifierCoins)}
             </span>
           </span>
           <span style={{ color: p.uiMuted }}>

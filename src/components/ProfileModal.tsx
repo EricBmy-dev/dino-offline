@@ -58,6 +58,7 @@ interface ProfileModalProps {
   relayHighScore: number;
   dailyChallenge: DailyChallengeState;
   dailyWorld: WorldConfig;
+  modifiedScores: Partial<Record<string, number>>;
   ghostRuns: Partial<Record<string, GhostSample[]>>;
   totalRuns: number;
   lifetimeStats: LifetimeStats;
@@ -89,6 +90,7 @@ export function ProfileModal({
   relayHighScore,
   dailyChallenge,
   dailyWorld,
+  modifiedScores,
   ghostRuns,
   totalRuns,
   lifetimeStats,
@@ -192,6 +194,15 @@ export function ProfileModal({
       setSaveNotice({ kind: 'err', text: t.profile.importError });
     };
     reader.readAsText(file);
+  };
+
+  const renderModifiedBest = (recordKey: string) => {
+    const score = modifiedScores[recordKey] ?? 0;
+    return score > 0 ? (
+      <div className="text-xs font-mono tabular-nums" style={{ color: p.uiMuted }}>
+        {t.profile.modifiedBest(String(score).padStart(5, '0'))}
+      </div>
+    ) : null;
   };
 
   const handleConfirmImport = () => {
@@ -637,6 +648,7 @@ export function ProfileModal({
                   >
                     {String(relayHighScore).padStart(5, '0')}
                   </div>
+                  {renderModifiedBest('relay')}
                   <div
                     className="text-xs font-mono"
                     style={{
@@ -680,6 +692,7 @@ export function ProfileModal({
                   >
                     {String(dailyChallenge.highScore).padStart(5, '0')}
                   </div>
+                  {renderModifiedBest('daily')}
                   <div
                     className="text-xs font-mono"
                     style={{
@@ -720,6 +733,7 @@ export function ProfileModal({
                       <div className="font-mono font-bold text-lg tabular-nums">
                         {String(best).padStart(5, '0')}
                       </div>
+                      {renderModifiedBest(w.id)}
                       <div
                         className="text-xs font-mono"
                         style={{ color: hasWorldGhost ? '#0EA5E9' : p.uiMuted }}

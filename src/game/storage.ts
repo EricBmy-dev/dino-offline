@@ -17,6 +17,7 @@ import {
   evaluateAchievements,
   getTodayDateKey,
 } from './quests';
+import { withoutDaily } from './records';
 import {
   DailyChallengeState,
   GameMode,
@@ -65,6 +66,7 @@ export function createDefaultProgress(): SavedProgress {
       highScore: 0,
       runs: 0,
     },
+    modifiedScores: {},
     ghostRuns: {},
     totalRuns: 0,
     coins: 0,
@@ -85,6 +87,13 @@ export function createDefaultProgress(): SavedProgress {
     lifetimeStats: createDefaultLifetimeStats(),
     achievements: createDefaultAchievements(),
   };
+}
+
+function sanitizeScoreMap(raw: unknown): Partial<Record<string, number>> {
+  if (!raw || typeof raw !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(([, score]) => typeof score === 'number' && score >= 0)
+  );
 }
 
 function sanitizeGhostSamples(raw: unknown): GhostSample[] | null {
@@ -210,12 +219,14 @@ export function hydrateProgress(
         : 0,
   };
 
-  const ghostRuns = {
+  let modifiedScores = sanitizeScoreMap(parsed.modifiedScores);
+  let ghostRuns: Partial<Record<string, GhostSample[]>> = {
     ...sanitizeGhostMap(parsed.ghostRuns),
     ...sanitizeGhostMap(ghostOverrides),
   };
-  if (!isSameDaily && ghostRuns['daily']) {
-    delete ghostRuns['daily'];
+  if (!isSameDaily) {
+    modifiedScores = withoutDaily(modifiedScores);
+    ghostRuns = withoutDaily(ghostRuns);
   }
 
   const defaultLife = createDefaultLifetimeStats();
@@ -364,6 +375,7 @@ export function hydrateProgress(
     highScores,
     relayHighScore,
     dailyChallenge,
+    modifiedScores,
     ghostRuns,
     totalRuns,
     coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? parsed.coins : 0,
