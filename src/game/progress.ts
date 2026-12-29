@@ -1,0 +1,119 @@
+import { applyRunToQuestsAndStats, getTodayDateKey } from './quests';
+import { getGhostKey, getRecordKey, withoutDaily } from './records';
+import { evaluateUnlockedTitles, getDailyChallengeWorld } from './titles';
+import { GameMode, GhostSample, RunStats, SavedProgress, WorldConfig } from './types';
+import { WORLD_MAP, WORLDS } from './worlds';
+
+export type ProgressPatch = Partial<SavedProgress>;
+
+export interface RunRecord {
+  best: number;
+  ghost: GhostSample[];
+}
+
+/** Best score and ghost to beat. Runs with modifiers compete against their own records. */
+export function getRecord(
+  progress: SavedProgress,
+  mode: GameMode = progress.selectedMode,
+  modified: boolean = progress.selectedModifiers.length > 0
+): RunRecord {
+  const key = getRecordKey(mode, progress.selectedWorld);
+  const standardBest =
+    mode === 'relay'
+      ? progress.relayHighScore
+      : mode === 'daily'
+        ? progress.dailyChallenge.highScore
+        : (progress.highScores[progress.selectedWorld] ?? 0);
+  return {
+    best: modified ? (progress.modifiedScores[key] ?? 0) : standardBest,
+    ghost: progress.ghostRuns[getGhostKey(key, modified)] ?? [],
+  };
+}
+
+/** The world where the selected mode starts. */
+export function getStartWorld(progress: SavedProgress): WorldConfig {
+  if (progress.selectedMode === 'relay') return WORLDS[0];
+  if (progress.selectedMode === 'daily') {
+    return getDailyChallengeWorld(progress.dailyChallenge.dateKey);
+  }
+  return WORLD_MAP[progress.selectedWorld];
+}
+
+/** Starts a new daily challenge if the date changed, forgetting yesterday's records. */
+export function rollDailyChallenge(progress: SavedProgress): ProgressPatch | null {
+  const today = getTodayDateKey();
+  if (progress.dailyChallenge.dateKey === today) return null;
+  return {
+    dailyChallenge: { dateKey: today, highScore: 0, runs: 0 },
+    modifiedScores: withoutDaily(progress.modifiedScores),
+    ghostRuns: withoutDaily(progress.ghostRuns),
+  };
+}
+
+/** Everything a finished run changes: records, ghost, coins, quests, achievements, titles. */
+export function applyRun(
+  saved: SavedProgress,
+  stats: RunStats,
+  recordedGhost: GhostSample[]
+): { patch: ProgressPatch; isNewBest: boolean } {
+  const progress = { ...saved, ...rollDailyChallenge(saved) };
+  const modified = stats.modifiers.length > 0;
+  const recordKey = getRecordKey(stats.mode, progress.selectedWorld);
+  const previousBest = getRecord(progress, stats.mode, modified).best;
+  const isNewBest = stats.score > previousBest;
+  const best = Math.max(previousBest, stats.score);
+
+  let { highScores, relayHighScore, dailyChallenge, modifiedScores, ghostRuns } = progress;
+  if (stats.mode === 'daily') {
+    dailyChallenge = { ...dailyChallenge, runs: dailyChallenge.runs + 1 };
+  }
+  if (modified) {
+    modifiedScores = { ...modifiedScores, [recordKey]: best };
+  } else if (stats.mode === 'relay') {
+    relayHighScore = best;
+  } else if (stats.mode === 'daily') {
+    dailyChallenge = { ...dailyChallenge, highScore: best };
+  } else {
+    highScores = { ...highScores, [progress.selectedWorld]: best };
+  }
+  if (isNewBest && recordedGhost.length >= 2) {
+    ghostRuns = { ...ghostRuns, [getGhostKey(recordKey, modified)]: recordedGhost };
+  }
+
+  const totalRuns = progress.totalRuns + 1;
+  const { unlockedSkins, unlockedHats, unlockedTrails } = progress;
+  const { nextDaily, nextLifetime, nextAchievements } = applyRunToQuestsAndStats(
+    progress.dailyState,
+    progress.lifetimeStats,
+    progress.achievements,
+    stats,
+    totalRuns,
+    unlockedSkins,
+    unlockedHats,
+    unlockedTrails
+  );
+
+  return {
+    isNewBest,
+    patch: {
+      highScores,
+      relayHighScore,
+      dailyChallenge,
+      modifiedScores,
+      ghostRuns,
+      totalRuns,
+      coins: progress.coins + stats.totalCoinsEarned,
+      dailyState: nextDaily,
+      lifetimeStats: nextLifetime,
+      achievements: nextAchievements,
+      unlockedTitles: evaluateUnlockedTitles(
+        progress.unlockedTitles,
+        nextLifetime,
+        totalRuns,
+        unlockedSkins,
+        unlockedHats,
+        unlockedTrails
+      ),
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -12,37 +13,18 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
+import { HudState, HudStore, useHud } from '../game/hud';
 import { getTranslations } from '../game/i18n';
 import { computeModifierBonusPct } from '../game/modifiers';
-import {
-  FrenzyPhase,
-  GameMode,
-  HazardAlertKind,
-  Language,
-  RunModifierId,
-  SpecialEventStatus,
-  WorldConfig,
-} from '../game/types';
+import { GameMode, Language, RunModifierId, WorldConfig } from '../game/types';
 import { CoinIcon } from './CustomizeModal';
 
 interface GameHudProps {
+  hud: HudStore;
   language: Language;
   mode: GameMode;
   world: WorldConfig;
-  score: number;
   highScore: number;
-  runCoins: number;
-  difficultyTier: number;
-  speedMultiplier: number;
-  milestoneActive: boolean;
-  shieldActive: boolean;
-  combo: number;
-  comboTimerRatio: number;
-  hazardAlert: HazardAlertKind;
-  frenzyPhase: FrenzyPhase;
-  frenzyTimerRatio: number;
-  frenzyWaveCount: number;
-  specialEvent: SpecialEventStatus;
   activeModifiers: RunModifierId[];
   muted: boolean;
   onPause: () => void;
@@ -53,24 +35,285 @@ interface GameHudProps {
   onDuckEnd: () => void;
 }
 
+type Translations = ReturnType<typeof getTranslations>;
+
+interface HudPartProps {
+  hud: HudStore;
+  world: WorldConfig;
+  t: Translations;
+}
+
+const AMBER = '#F59E0B';
+const GOLD = '#FACC15';
+const RED = '#EF4444';
+
+/** Mode, world, speed and tier. Phones only show the mode and the speed. */
+function RunStatus({ hud, mode, world, t }: HudPartProps & { mode: GameMode }) {
+  const speed = useHud(hud, (s) => s.speedMultiplier.toFixed(1));
+  const tier = useHud(hud, (s) => s.difficultyTier);
+  const p = world.palette;
+  const modeTag = mode === 'relay' ? t.hud.relayTag : mode === 'daily' ? t.hud.dailyTag : null;
+  const separator = (
+    <span className="mx-1.5" aria-hidden="true">
+      ·
+    </span>
+  );
+
+  return (
+    <>
+      <span
+        className="sm:hidden inline-flex items-center gap-1.5 text-xs font-mono tabular-nums ml-0.5 truncate"
+        style={{ color: p.uiMuted }}
+      >
+        {modeTag && (
+          <span className="font-sans font-semibold truncate" style={{ color: p.uiAccent }}>
+            {modeTag}
+          </span>
+        )}
+        <span className="shrink-0" style={{ color: p.uiText }}>
+          {speed}x
+        </span>
+      </span>
+
+      <span
+        className="hidden sm:inline text-xs font-medium ml-1 truncate"
+        style={{ color: p.uiMuted }}
+      >
+        {modeTag && (
+          <>
+            <span className="font-semibold" style={{ color: p.uiAccent }}>
+              {modeTag}
+            </span>
+            {separator}
+          </>
+        )}
+        <span>{t.worlds[world.id].name}</span>
+        {separator}
+        <span className="font-mono tabular-nums" style={{ color: p.uiText }}>
+          {speed}x
+        </span>
+        {separator}
+        <span>{t.hud.tiers[tier] ?? t.hud.tiers[1]}</span>
+      </span>
+    </>
+  );
+}
+
+function ShieldBadge({ hud, t }: Omit<HudPartProps, 'world'>) {
+  const active = useHud(hud, (s) => s.shieldActive);
+  if (!active) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-xs font-semibold ml-0.5 sm:ml-1 shrink-0"
+      style={{ color: '#0EA5E9' }}
+      title={t.hud.shieldTitle}
+    >
+      <Shield className="w-3.5 h-3.5" />
+      <span className="hidden sm:inline">{t.hud.shield}</span>
+    </span>
+  );
+}
+
+function ScoreCounter({
+  hud,
+  world,
+  highScore,
+}: Omit<HudPartProps, 't'> & { highScore: number }) {
+  const score = useHud(hud, (s) => s.score);
+  const runCoins = useHud(hud, (s) => s.runCoins);
+  const isMilestone = useHud(hud, (s) => s.milestoneActive);
+  const p = world.palette;
+
+  return (
+    <div
+      className="font-mono font-bold text-base sm:text-xl tracking-wider tabular-nums flex items-center gap-3 sm:gap-5 shrink-0"
+      style={{ color: p.uiText }}
+    >
+      <span className="inline-flex items-center gap-1 text-sm sm:text-base">
+        <CoinIcon size={15} />
+        <span>+{runCoins}</span>
+      </span>
+      <span className="hidden sm:inline" style={{ color: p.uiMuted }}>
+        HI {String(Math.max(highScore, score)).padStart(5, '0')}
+      </span>
+      <span
+        className="transition-opacity duration-150"
+        style={{
+          color: isMilestone ? p.uiAccent : p.uiText,
+          opacity: isMilestone ? 1 : 0.95,
+        }}
+      >
+        {String(score).padStart(5, '0')}
+      </span>
+    </div>
+  );
+}
+
+/** An alert with a bar showing the time left. Only the bar re-renders as time goes by. */
+function TimedAlert({
+  hud,
+  world,
+  color,
+  icon,
+  text,
+  timeLeft,
+}: Omit<HudPartProps, 't'> & {
+  color: string;
+  icon: ReactNode;
+  text: string;
+  timeLeft: (state: HudState) => number;
+}) {
+  return (
+    <span className="inline-flex flex-col" style={{ color }}>
+      <span className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums leading-none">
+        {icon}
+        <span>{text}</span>
+      </span>
+      <span
+        className="mt-1 h-[2px] w-full rounded-full overflow-hidden"
+        style={{ backgroundColor: world.palette.uiSurfaceBorder }}
+      >
+        <TimeBar hud={hud} color={color} timeLeft={timeLeft} />
+      </span>
+    </span>
+  );
+}
+
+function TimeBar({
+  hud,
+  color,
+  timeLeft,
+}: {
+  hud: HudStore;
+  color: string;
+  timeLeft: (state: HudState) => number;
+}) {
+  const percent = useHud(hud, (s) => Math.round(timeLeft(s) * 100));
+  return (
+    <span
+      className="block h-full transition-none"
+      style={{ width: `${percent}%`, backgroundColor: color }}
+    />
+  );
+}
+
+function ComboAlert({ hud, world, t }: HudPartProps) {
+  const combo = useHud(hud, (s) => s.combo);
+  if (combo === 0) return null;
+  return (
+    <TimedAlert
+      hud={hud}
+      world={world}
+      color={AMBER}
+      icon={<Zap className="w-3.5 h-3.5 shrink-0" />}
+      text={`×${combo} ${t.hud.nearMissTag}`}
+      timeLeft={(s) => s.comboTimerRatio}
+    />
+  );
+}
+
+function FrenzyAlert({ hud, world, t }: HudPartProps) {
+  const phase = useHud(hud, (s) => s.frenzyPhase);
+  const wave = useHud(hud, (s) => s.frenzyWaveCount);
+  if (phase === 'none') return null;
+  return (
+    <TimedAlert
+      hud={hud}
+      world={world}
+      color={AMBER}
+      icon={<Flame className="w-3.5 h-3.5 shrink-0" />}
+      text={phase === 'warning' ? t.hud.frenzyWarning : `${t.hud.frenzyActive} #${wave}`}
+      timeLeft={(s) => s.frenzyTimerRatio}
+    />
+  );
+}
+
+function SpecialEventAlert({ hud, world, t }: HudPartProps) {
+  const kind = useHud(hud, (s) => s.specialEvent.kind);
+  const phase = useHud(hud, (s) => s.specialEvent.phase);
+  const bossPass = useHud(hud, (s) => s.specialEvent.bossPass);
+  const bossTotal = useHud(hud, (s) => s.specialEvent.bossTotal);
+  const bossLane = useHud(hud, (s) => s.specialEvent.bossLane);
+  if (kind === 'none' || phase === 'none') return null;
+
+  const isWarning = phase === 'warning';
+  if (kind === 'starfall') {
+    return (
+      <TimedAlert
+        hud={hud}
+        world={world}
+        color={GOLD}
+        icon={<Sparkles className="w-3.5 h-3.5 shrink-0" />}
+        text={isWarning ? t.hud.starfallWarning : t.hud.starfallActive}
+        timeLeft={(s) => s.specialEvent.timerRatio}
+      />
+    );
+  }
+  const advice = bossLane === 'high' ? t.hud.alphaBossDuck : t.hud.alphaBossJump;
+  return (
+    <TimedAlert
+      hud={hud}
+      world={world}
+      color={RED}
+      icon={<AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+      text={
+        isWarning
+          ? t.hud.alphaBossWarning
+          : `${t.hud.alphaBossPass(bossPass, bossTotal)} · ${advice}`
+      }
+      timeLeft={(s) => s.specialEvent.timerRatio}
+    />
+  );
+}
+
+function HazardAlert({ hud, world, t }: HudPartProps) {
+  const alert = useHud(hud, (s) => s.hazardAlert);
+  if (alert === 'none') return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-xs font-semibold"
+      style={{ color: world.palette.uiAccent }}
+    >
+      <Wind className="w-3.5 h-3.5 shrink-0" />
+      <span>{t.hud.hazards[alert]}</span>
+    </span>
+  );
+}
+
+function ModifierTags({
+  modifiers,
+  world,
+  t,
+}: Omit<HudPartProps, 'hud'> & { modifiers: RunModifierId[] }) {
+  const bonusPct = computeModifierBonusPct(modifiers);
+  if (bonusPct === 0) return null;
+  return (
+    <>
+      {modifiers.includes('hardcore-zero-error') && (
+        <span
+          className="inline-flex items-center gap-1 text-xs font-mono font-bold"
+          style={{ color: RED }}
+        >
+          <Skull className="w-3.5 h-3.5 shrink-0" />
+          <span>{t.hud.hardcoreTag}</span>
+        </span>
+      )}
+      <span
+        className="inline-flex items-center text-xs font-mono font-bold tabular-nums"
+        style={{ color: world.palette.uiAccent }}
+      >
+        {t.hud.modifiersHud(bonusPct)}
+      </span>
+    </>
+  );
+}
+
 export function GameHud({
+  hud,
   language,
   mode,
   world,
-  score,
   highScore,
-  runCoins,
-  difficultyTier,
-  speedMultiplier,
-  milestoneActive,
-  shieldActive,
-  combo,
-  comboTimerRatio,
-  hazardAlert,
-  frenzyPhase,
-  frenzyTimerRatio,
-  frenzyWaveCount,
-  specialEvent,
   activeModifiers,
   muted,
   onPause,
@@ -82,19 +325,6 @@ export function GameHud({
 }: GameHudProps) {
   const p = world.palette;
   const t = getTranslations(language);
-  const worldName = t.worlds[world.id].name;
-  const formattedScore = String(score).padStart(5, '0');
-  const formattedHigh = String(Math.max(highScore, score)).padStart(5, '0');
-  const tierLabel = t.hud.tiers[difficultyTier] ?? t.hud.tiers[1];
-  const hazardText = hazardAlert !== 'none' ? t.hud.hazards[hazardAlert] : '';
-  const modifierBonusPct = computeModifierBonusPct(activeModifiers);
-  const isHardcore = activeModifiers.includes('hardcore-zero-error');
-  const hasSecondaryAlerts =
-    combo > 0 ||
-    frenzyPhase !== 'none' ||
-    specialEvent.kind !== 'none' ||
-    Boolean(hazardText) ||
-    modifierBonusPct > 0;
 
   return (
     <div className="absolute inset-0 z-10 flex flex-col justify-between p-3 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pointer-events-none select-none">
@@ -131,232 +361,21 @@ export function GameHud({
               {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
 
-            {/* Compact mobile mode + speed indicator */}
-            <span
-              className="sm:hidden inline-flex items-center gap-1.5 text-xs font-mono tabular-nums ml-0.5 truncate"
-              style={{ color: p.uiMuted }}
-            >
-              {mode === 'relay' && (
-                <span className="font-sans font-semibold truncate" style={{ color: p.uiAccent }}>
-                  {t.hud.relayTag}
-                </span>
-              )}
-              {mode === 'daily' && (
-                <span className="font-sans font-semibold truncate" style={{ color: p.uiAccent }}>
-                  {t.hud.dailyTag}
-                </span>
-              )}
-              <span className="shrink-0" style={{ color: p.uiText }}>
-                {speedMultiplier.toFixed(1)}x
-              </span>
-            </span>
-
-            {/* Desktop full world & tier readout */}
-            <span className="hidden sm:inline text-xs font-medium ml-1 truncate" style={{ color: p.uiMuted }}>
-              {mode === 'relay' && (
-                <>
-                  <span className="font-semibold" style={{ color: p.uiAccent }}>
-                    {t.hud.relayTag}
-                  </span>
-                  <span className="mx-1.5" aria-hidden="true">
-                    ·
-                  </span>
-                </>
-              )}
-              {mode === 'daily' && (
-                <>
-                  <span className="font-semibold" style={{ color: p.uiAccent }}>
-                    {t.hud.dailyTag}
-                  </span>
-                  <span className="mx-1.5" aria-hidden="true">
-                    ·
-                  </span>
-                </>
-              )}
-              <span>{worldName}</span>
-              <span className="mx-1.5" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-mono tabular-nums" style={{ color: p.uiText }}>
-                {speedMultiplier.toFixed(1)}x
-              </span>
-              <span className="mx-1.5" aria-hidden="true">
-                ·
-              </span>
-              <span>{tierLabel}</span>
-            </span>
-
-            {shieldActive && (
-              <span
-                className="inline-flex items-center gap-1 text-xs font-semibold ml-0.5 sm:ml-1 shrink-0"
-                style={{ color: '#0EA5E9' }}
-                title={t.hud.shieldTitle}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t.hud.shield}</span>
-              </span>
-            )}
+            <RunStatus hud={hud} mode={mode} world={world} t={t} />
+            <ShieldBadge hud={hud} t={t} />
           </div>
 
-          {/* Right: Run Coins + Classic Tabular Score Counter */}
-          <div
-            className="font-mono font-bold text-base sm:text-xl tracking-wider tabular-nums flex items-center gap-3 sm:gap-5 shrink-0"
-            style={{ color: p.uiText }}
-          >
-            <span className="inline-flex items-center gap-1 text-sm sm:text-base">
-              <CoinIcon size={15} />
-              <span>+{runCoins}</span>
-            </span>
-            <span className="hidden sm:inline" style={{ color: p.uiMuted }}>
-              HI {formattedHigh}
-            </span>
-            <span
-              className="transition-opacity duration-150"
-              style={{
-                color: milestoneActive ? p.uiAccent : p.uiText,
-                opacity: milestoneActive ? 1 : 0.95,
-              }}
-            >
-              {formattedScore}
-            </span>
-          </div>
+          <ScoreCounter hud={hud} world={world} highScore={highScore} />
         </div>
 
-        {/* Dedicated Secondary Row for Transient Alerts (prevents narrow-screen crowding) */}
-        {hasSecondaryAlerts && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {combo > 0 && (
-              <span className="inline-flex flex-col" style={{ color: '#F59E0B' }}>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums leading-none">
-                  <Zap className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    ×{combo} {t.hud.nearMissTag}
-                  </span>
-                </span>
-                <span
-                  className="mt-1 h-[2px] w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: p.uiSurfaceBorder }}
-                >
-                  <span
-                    className="block h-full transition-none"
-                    style={{
-                      width: `${Math.round(comboTimerRatio * 100)}%`,
-                      backgroundColor: '#F59E0B',
-                    }}
-                  />
-                </span>
-              </span>
-            )}
-
-            {frenzyPhase !== 'none' && (
-              <span className="inline-flex flex-col" style={{ color: '#F59E0B' }}>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums leading-none">
-                  <Flame className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {frenzyPhase === 'warning'
-                      ? t.hud.frenzyWarning
-                      : `${t.hud.frenzyActive} #${frenzyWaveCount}`}
-                  </span>
-                </span>
-                <span
-                  className="mt-1 h-[2px] w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: p.uiSurfaceBorder }}
-                >
-                  <span
-                    className="block h-full transition-none"
-                    style={{
-                      width: `${Math.round(frenzyTimerRatio * 100)}%`,
-                      backgroundColor: '#F59E0B',
-                    }}
-                  />
-                </span>
-              </span>
-            )}
-
-            {specialEvent.kind === 'starfall' && specialEvent.phase !== 'none' && (
-              <span className="inline-flex flex-col" style={{ color: '#FACC15' }}>
-                <span className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums leading-none">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {specialEvent.phase === 'warning'
-                      ? t.hud.starfallWarning
-                      : t.hud.starfallActive}
-                  </span>
-                </span>
-                <span
-                  className="mt-1 h-[2px] w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: p.uiSurfaceBorder }}
-                >
-                  <span
-                    className="block h-full transition-none"
-                    style={{
-                      width: `${Math.round(specialEvent.timerRatio * 100)}%`,
-                      backgroundColor: '#FACC15',
-                    }}
-                  />
-                </span>
-              </span>
-            )}
-
-            {specialEvent.kind === 'alpha-boss' && specialEvent.phase !== 'none' && (
-              <span className="inline-flex flex-col" style={{ color: '#EF4444' }}>
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold tabular-nums leading-none">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {specialEvent.phase === 'warning'
-                      ? t.hud.alphaBossWarning
-                      : `${t.hud.alphaBossPass(specialEvent.bossPass, specialEvent.bossTotal)} · ${
-                          specialEvent.bossLane === 'high'
-                            ? t.hud.alphaBossDuck
-                            : t.hud.alphaBossJump
-                        }`}
-                  </span>
-                </span>
-                <span
-                  className="mt-1 h-[2px] w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: p.uiSurfaceBorder }}
-                >
-                  <span
-                    className="block h-full transition-none"
-                    style={{
-                      width: `${Math.round(specialEvent.timerRatio * 100)}%`,
-                      backgroundColor: '#EF4444',
-                    }}
-                  />
-                </span>
-              </span>
-            )}
-
-            {hazardText && (
-              <span
-                className="inline-flex items-center gap-1 text-xs font-semibold"
-                style={{ color: p.uiAccent }}
-              >
-                <Wind className="w-3.5 h-3.5 shrink-0" />
-                <span>{hazardText}</span>
-              </span>
-            )}
-
-            {isHardcore && (
-              <span
-                className="inline-flex items-center gap-1 text-xs font-mono font-bold"
-                style={{ color: '#EF4444' }}
-              >
-                <Skull className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.hud.hardcoreTag}</span>
-              </span>
-            )}
-
-            {modifierBonusPct > 0 && (
-              <span
-                className="inline-flex items-center text-xs font-mono font-bold tabular-nums"
-                style={{ color: p.uiAccent }}
-              >
-                {t.hud.modifiersHud(modifierBonusPct)}
-              </span>
-            )}
-          </div>
-        )}
+        {/* Second row for passing alerts, so that narrow screens are not crowded */}
+        <div className="mt-2 empty:hidden flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <ComboAlert hud={hud} world={world} t={t} />
+          <FrenzyAlert hud={hud} world={world} t={t} />
+          <SpecialEventAlert hud={hud} world={world} t={t} />
+          <HazardAlert hud={hud} world={world} t={t} />
+          <ModifierTags modifiers={activeModifiers} world={world} t={t} />
+        </div>
       </div>
 
       {/* Touch Controls for Mobile & Touch Tablets */}

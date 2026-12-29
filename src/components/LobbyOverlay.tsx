@@ -13,36 +13,18 @@ import {
 } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
 import { computeModifierBonusPct } from '../game/modifiers';
-import {
-  DailyChallengeState,
-  GameMode,
-  Language,
-  RunModifierId,
-  TitleId,
-  WorldConfig,
-  WorldId,
-} from '../game/types';
+import { getRecord } from '../game/progress';
+import { GameMode, SavedProgress, WorldConfig, WorldId } from '../game/types';
 import { WORLDS } from '../game/worlds';
 import { CoinIcon } from './CustomizeModal';
 import { TitleLockup, WorldEmblem } from './WorldEmblem';
 
 interface LobbyOverlayProps {
-  language: Language;
-  selectedMode: GameMode;
+  progress: SavedProgress;
   selectedWorld: WorldConfig;
   dailyWorld: WorldConfig;
-  dailyChallenge: DailyChallengeState;
-  selectedTitle: TitleId;
-  selectedModifiers: RunModifierId[];
-  highScores: Record<WorldId, number>;
-  relayHighScore: number;
   hasGhost: boolean;
-  totalRuns: number;
-  coins: number;
   readyRewards: number;
-  shieldCharges: number;
-  headStartCharges: number;
-  muted: boolean;
   onSelectMode: (mode: GameMode) => void;
   onSelectWorld: (worldId: WorldId) => void;
   onStartRun: () => void;
@@ -55,22 +37,11 @@ interface LobbyOverlayProps {
 }
 
 export function LobbyOverlay({
-  language,
-  selectedMode,
+  progress,
   selectedWorld,
   dailyWorld,
-  dailyChallenge,
-  selectedTitle,
-  selectedModifiers,
-  highScores,
-  relayHighScore,
   hasGhost,
-  totalRuns,
-  coins,
   readyRewards,
-  shieldCharges,
-  headStartCharges,
-  muted,
   onSelectMode,
   onSelectWorld,
   onStartRun,
@@ -81,18 +52,28 @@ export function LobbyOverlay({
   onToggleMute,
   onToggleLanguage,
 }: LobbyOverlayProps) {
+  const {
+    language,
+    selectedMode,
+    dailyChallenge,
+    selectedTitle,
+    selectedModifiers,
+    totalRuns,
+    coins,
+    shieldCharges,
+    headStartCharges,
+    muted,
+  } = progress;
   const p = selectedWorld.palette;
   const t = getTranslations(language);
   const modifierBonusPct = computeModifierBonusPct(selectedModifiers);
   const activeWorldText = t.worlds[selectedWorld.id];
   const dailyWorldText = t.worlds[dailyWorld.id];
   const activeTitleText = t.titles[selectedTitle];
-  const activeBest =
-    selectedMode === 'relay'
-      ? relayHighScore
-      : selectedMode === 'daily'
-      ? dailyChallenge.highScore
-      : (highScores[selectedWorld.id] ?? 0);
+  // With modifiers on, the lobby shows the records of runs with modifiers
+  const activeBest = getRecord(progress).best;
+  const relayBest = getRecord(progress, 'relay').best;
+  const dailyBest = getRecord(progress, 'daily').best;
   const modeLabel =
     selectedMode === 'relay'
       ? t.lobby.relayTitle
@@ -304,7 +285,7 @@ export function LobbyOverlay({
             <Route className="w-3.5 h-3.5 hidden sm:inline" />
             <span className="font-sans">{t.lobby.modeRelay}</span>
             <span className="hidden sm:inline opacity-80">
-              · {String(relayHighScore).padStart(5, '0')}
+              · {String(relayBest).padStart(5, '0')}
             </span>
           </button>
 
@@ -320,7 +301,7 @@ export function LobbyOverlay({
             <Calendar className="w-3.5 h-3.5 hidden sm:inline" />
             <span className="font-sans">{t.lobby.modeDaily}</span>
             <span className="hidden sm:inline opacity-80">
-              · {String(dailyChallenge.highScore).padStart(5, '0')}
+              · {String(dailyBest).padStart(5, '0')}
             </span>
           </button>
         </div>
@@ -339,7 +320,7 @@ export function LobbyOverlay({
                   : selectedMode === 'daily'
                   ? world.id === dailyWorld.id
                   : idx === 0;
-              const best = highScores[world.id] ?? 0;
+              const best = getRecord({ ...progress, selectedWorld: world.id }, 'world').best;
               const wt = t.worlds[world.id];
               const cardBorderColor =
                 selectedMode === 'relay'
@@ -356,12 +337,7 @@ export function LobbyOverlay({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => {
-                    if (selectedMode !== 'world') {
-                      onSelectMode('world');
-                    }
-                    onSelectWorld(world.id);
-                  }}
+                  onClick={() => onSelectWorld(world.id)}
                   className="group text-left rounded-xl p-2.5 sm:p-3 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[172px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
                   style={{
                     backgroundColor: p.uiSurface,
@@ -384,7 +360,7 @@ export function LobbyOverlay({
                         ? `#${idx + 1}`
                         : selectedMode === 'daily'
                         ? isSelected
-                          ? String(dailyChallenge.highScore).padStart(5, '0')
+                          ? String(dailyBest).padStart(5, '0')
                           : '—'
                         : String(best).padStart(5, '0')}
                     </span>

@@ -20,50 +20,15 @@ import { getTranslations } from '../game/i18n';
 import { ACHIEVEMENTS } from '../game/quests';
 import { exportProgressJson, parseImportedProgressJson } from '../game/storage';
 import { RUNNER_TITLES } from '../game/titles';
-import {
-  AchievementId,
-  AchievementProgress,
-  DailyChallengeState,
-  GhostSample,
-  HatId,
-  Language,
-  LifetimeStats,
-  SavedProgress,
-  SkinId,
-  TitleId,
-  TrailId,
-  WorldConfig,
-  WorldId,
-} from '../game/types';
+import { SavedProgress, TitleId, WorldConfig } from '../game/types';
 import { WORLDS } from '../game/worlds';
 import { CoinIcon, DinoPreviewSvg } from './CustomizeModal';
 import { WorldEmblem } from './WorldEmblem';
 
 interface ProfileModalProps {
-  language: Language;
+  progress: SavedProgress;
   world: WorldConfig;
-  playerName: string;
-  profileCreatedAt: string;
-  coins: number;
-  selectedSkin: SkinId;
-  selectedHat: HatId;
-  selectedTrail: TrailId;
-  selectedTitle: TitleId;
-  hatTints: Partial<Record<HatId, string>>;
-  unlockedSkins: SkinId[];
-  unlockedHats: HatId[];
-  unlockedTrails: TrailId[];
-  unlockedTitles: TitleId[];
-  highScores: Record<WorldId, number>;
-  relayHighScore: number;
-  dailyChallenge: DailyChallengeState;
   dailyWorld: WorldConfig;
-  modifiedScores: Partial<Record<string, number>>;
-  ghostRuns: Partial<Record<string, GhostSample[]>>;
-  totalRuns: number;
-  lifetimeStats: LifetimeStats;
-  achievements: Record<AchievementId, AchievementProgress>;
-  fullProgressSnapshot: () => SavedProgress;
   onUpdatePlayerName: (name: string) => void;
   onSelectTitle: (titleId: TitleId) => void;
   onImportSave: (imported: SavedProgress) => void;
@@ -72,36 +37,38 @@ interface ProfileModalProps {
 }
 
 export function ProfileModal({
-  language,
+  progress,
   world,
-  playerName,
-  profileCreatedAt,
-  coins,
-  selectedSkin,
-  selectedHat,
-  selectedTrail,
-  selectedTitle,
-  hatTints,
-  unlockedSkins,
-  unlockedHats,
-  unlockedTrails,
-  unlockedTitles,
-  highScores,
-  relayHighScore,
-  dailyChallenge,
   dailyWorld,
-  modifiedScores,
-  ghostRuns,
-  totalRuns,
-  lifetimeStats,
-  achievements,
-  fullProgressSnapshot,
   onUpdatePlayerName,
   onSelectTitle,
   onImportSave,
   onResetProgress,
   onClose,
 }: ProfileModalProps) {
+  const {
+    language,
+    playerName,
+    profileCreatedAt,
+    coins,
+    selectedSkin,
+    selectedHat,
+    selectedTrail,
+    selectedTitle,
+    hatTints = {},
+    unlockedSkins,
+    unlockedHats,
+    unlockedTrails,
+    unlockedTitles,
+    highScores,
+    relayHighScore,
+    dailyChallenge,
+    modifiedScores,
+    ghostRuns,
+    totalRuns,
+    lifetimeStats,
+    achievements,
+  } = progress;
   const [tab, setTab] = useState<'overview' | 'records' | 'titles' | 'save'>('overview');
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(playerName);
@@ -159,8 +126,7 @@ export function ProfileModal({
   };
 
   const handleExport = () => {
-    const snapshot = fullProgressSnapshot();
-    const json = exportProgressJson(snapshot);
+    const json = exportProgressJson(progress);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
