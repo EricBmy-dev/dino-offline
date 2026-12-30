@@ -193,6 +193,37 @@ describe('App', () => {
     expect(after.achievements['first-run'].claimed).toBe(true);
     expect(screen.queryByRole('button', { name: /Tout Réclamer/ })).toBeNull();
   });
+
+  it('turns the music off from the pause menu, and remembers it', async () => {
+    await startApp();
+    press('Space');
+    press('Escape');
+    const musicSwitch = screen.getByRole('switch', { name: 'Musique' });
+    expect(musicSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(musicSwitch);
+    expect(musicSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(saved().musicOn).toBe(false);
+    expect(saved().muted).toBe(false);
+  });
+
+  it('turns the sound back on when the music is asked for while muted', async () => {
+    await startApp({ muted: true });
+    press('Space');
+    press('Escape');
+    fireEvent.click(screen.getByRole('switch', { name: 'Musique' }));
+    expect(saved()).toMatchObject({ muted: false, musicOn: true });
+  });
+
+  it('copies the score from the end screen', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await startApp();
+    press('Space');
+    act(() => callbacks.onGameOver(makeRunStats({ score: 321 }), []));
+    fireEvent.click(button('Partager'));
+    expect(await screen.findByRole('button', { name: 'Copié !' })).toBeTruthy();
+    expect(writeText.mock.calls[0][0]).toContain('321 points');
+  });
 });
 
 it('shows a recovery screen when the interface crashes', () => {

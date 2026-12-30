@@ -122,6 +122,15 @@ export const DINO_SKINS: DinoSkinConfig[] = [
     accent: '#FACC15',
     eye: '#FACC15',
   },
+  {
+    id: 'moss-hide',
+    name: 'Moss Hide',
+    description: 'Ancient bark hide with blooming moss',
+    cost: 70,
+    primary: '#6B4F2A',
+    accent: '#84CC16',
+    eye: '#FEF9C3',
+  },
 ];
 
 export const DINO_HATS: DinoHatConfig[] = [
@@ -213,6 +222,14 @@ export const DINO_HATS: DinoHatConfig[] = [
     swatchPrimary: '#FACC15',
     swatchAccent: '#FEF08A',
   },
+  {
+    id: 'explorer',
+    name: 'Explorer Helmet',
+    description: 'Sand-colored helmet for deep jungles',
+    cost: 34,
+    swatchPrimary: '#D6B97B',
+    swatchAccent: '#7C4A21',
+  },
 ];
 
 export const DINO_TRAILS: DinoTrailConfig[] = [
@@ -263,6 +280,14 @@ export const DINO_TRAILS: DinoTrailConfig[] = [
     cost: 80,
     colorPrimary: '#22D3EE',
     colorSecondary: '#A78BFA',
+  },
+  {
+    id: 'firefly-glow',
+    name: 'Firefly Glow',
+    description: 'Golden and lime fireflies in your wake',
+    cost: 46,
+    colorPrimary: '#A3E635',
+    colorSecondary: '#FACC15',
   },
 ];
 
@@ -415,6 +440,13 @@ export function resolveHatColors(hatId: HatId, tint?: string | null): ResolvedHa
         secondary: cleanTint ? shadeHexColor(cleanTint, 0.52) : '#FEF08A',
         accent: cleanTint ?? '#FACC15',
         detail: '#FFFFFF',
+      };
+    case 'explorer':
+      return {
+        primary: cleanTint ?? '#D6B97B',
+        secondary: cleanTint ? shadeHexColor(cleanTint, -0.22) : '#B4935A',
+        accent: cleanTint ? shadeHexColor(cleanTint, -0.45) : '#7C4A21',
+        detail: '#FEF3C7',
       };
     default:
       return {

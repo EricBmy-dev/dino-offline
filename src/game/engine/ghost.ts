@@ -1,3 +1,4 @@
+import { GhostSample } from '../types';
 import { GHOST_SAMPLE_STEP, MAX_GHOST_SAMPLES } from './constants';
 import { spawnCallout } from './particles';
 import { EngineState } from './state';
@@ -5,7 +6,7 @@ import { EngineState } from './state';
 export function sampleGhost(
   s: EngineState,
   timeSec: number,
-): { d: number; y: number; duck: boolean } | null {
+): Required<GhostSample> | null {
   const arr = s.ghostPlayback;
   if (arr.length < 2) return null;
   const rawIdx = timeSec / GHOST_SAMPLE_STEP;
@@ -19,6 +20,7 @@ export function sampleGhost(
       d: last.d + stepDist * extraSteps,
       y: last.y,
       duck: Boolean(last.duck),
+      onCeiling: Boolean(last.onCeiling),
     };
   }
   const frac = rawIdx - idx;
@@ -26,8 +28,10 @@ export function sampleGhost(
   const b = arr[idx + 1];
   return {
     d: a.d + (b.d - a.d) * frac,
-    y: a.y + (b.y - a.y) * frac,
+    // Heights on each side of a portal are not measured from the same surface
+    y: a.onCeiling === b.onCeiling ? a.y + (b.y - a.y) * frac : a.y,
     duck: Boolean(a.duck),
+    onCeiling: Boolean(a.onCeiling),
   };
 }
 
@@ -40,6 +44,7 @@ export function updateGhost(s: EngineState, dt: number) {
       d: Math.round(s.scrollDist),
       y: Math.round(s.dino.y),
       ...(s.dino.isDucking ? { duck: true } : {}),
+      ...(s.onCeiling ? { onCeiling: true } : {}),
     });
   }
 

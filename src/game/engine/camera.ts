@@ -26,4 +26,5 @@ export function resize(s: EngineState) {
     for (const item of list) item.x += shift;
   }
   s.alphaBoss.x += shift;
+  if (s.gravityPortal) s.gravityPortal.x += shift;
 }

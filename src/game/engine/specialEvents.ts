@@ -81,6 +81,7 @@ export function updateSpecialEvents(
   if (
     s.specialEventPhase === 'none' &&
     s.frenzyPhase === 'none' &&
+    !s.gravityPortal &&
     courseProgress >= s.nextEventScore
   ) {
     const nextKind: SpecialEventKind = s.eventCycleIndex % 2 === 0 ? 'starfall' : 'alpha-boss';

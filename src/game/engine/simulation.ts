@@ -5,6 +5,7 @@ import { updateComboTimer } from './combo';
 import { FRENZY_STEP_SCORE, LOOKAHEAD, SPECIAL_EVENT_STEP_SCORE } from './constants';
 import { updateFrenzy } from './frenzy';
 import { updateGhost } from './ghost';
+import { updateGravity } from './gravity';
 import { setHazardAlert, updateHazards, updateHazardSpawner } from './hazards';
 import { updateObstacles, updateObstacleSpawner } from './obstacles';
 import {
@@ -93,7 +94,13 @@ export function resetEntities(
 
   s.hazardCooldown = (7 + s.rand('hazards') * 4) * (hasChaos ? 0.65 : 1.0);
   s.weatherAlertTimer = 0;
+  s.lastHazardDist = -Infinity;
   setHazardAlert(s, 'none');
+
+  s.onCeiling = false;
+  s.gravityPortal = null;
+  s.nextPortalDist = 0;
+  s.flipTimer = 0;
 
   s.ghostRecording = forPlay ? [{ d: 0, y: 0 }] : [];
   s.ghostSampleAccum = 0;
@@ -257,6 +264,7 @@ function updateRun(s: EngineState, dt: number) {
   updateRelay(s, currentIntScore);
   reportDifficulty(s, nextTier, effectiveSpeed);
   updateScore(s, dt, currentIntScore);
+  updateGravity(s, dt, effectiveSpeed);
   updatePlayer(s, dt, effectiveSpeed);
 
   updateSceneryProps(s, dt, effectiveSpeed);

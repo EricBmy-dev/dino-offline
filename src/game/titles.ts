@@ -38,7 +38,7 @@ export const RUNNER_TITLES: RunnerTitleDef[] = [
   },
   {
     id: 'world-hopper',
-    target: 5,
+    target: WORLDS.length,
     getValue: (stats) => stats.worldsPlayed.length,
   },
   {

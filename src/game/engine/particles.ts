@@ -164,6 +164,20 @@ export function updateAmbientParticles(s: EngineState, dt: number, activeSpeed: 
         Math.random() > 0.5 ? p.particleColor : p.particleAlt,
         'ambient',
       );
+    } else if (s.world.id === 'primal-jungle') {
+      s.ambientSpawnTimer = 0.2;
+      spawnParticle(
+        s,
+        Math.random() * (s.width + 160),
+        s.groundY - 20 - Math.random() * 190,
+        -activeSpeed * 0.18 - Math.random() * 25,
+        (Math.random() - 0.5) * 26,
+        3 + Math.random() * 1.5,
+        2.4,
+        Math.random() > 0.35 ? p.particleColor : p.particleAlt,
+        'ambient',
+        1,
+      );
     } else {
       s.ambientSpawnTimer = 0.25;
     }

@@ -48,6 +48,7 @@ const DEFAULT_HIGH_SCORES: Record<WorldId, number> = {
   'arctic-glacier': 0,
   'kyoto-dusk': 0,
   'lunar-orbit': 0,
+  'primal-jungle': 0,
 };
 
 export function createDefaultProgress(): SavedProgress {
@@ -59,6 +60,7 @@ export function createDefaultProgress(): SavedProgress {
     selectedWorld: 'classic-desert',
     selectedModifiers: [],
     muted: false,
+    musicOn: true,
     highScores: { ...DEFAULT_HIGH_SCORES },
     relayHighScore: 0,
     dailyChallenge: {
@@ -112,6 +114,9 @@ function sanitizeGhostSamples(raw: unknown): GhostSample[] | null {
       };
       if ((item as GhostSample).duck) {
         sample.duck = true;
+      }
+      if ((item as GhostSample).onCeiling) {
+        sample.onCeiling = true;
       }
       cleaned.push(sample);
       if (cleaned.length >= 1800) break;
@@ -372,6 +377,7 @@ export function hydrateProgress(
     selectedWorld: validWorld,
     selectedModifiers: sanitizeModifiers(parsed.selectedModifiers),
     muted: Boolean(parsed.muted),
+    musicOn: parsed.musicOn !== false,
     highScores,
     relayHighScore,
     dailyChallenge,

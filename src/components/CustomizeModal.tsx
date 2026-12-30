@@ -194,6 +194,14 @@ function HatGlyph({
           <rect x="9" y="-14" width="2.5" height="2.5" fill={colors.accent} />
         </>
       )}
+      {hatId === 'explorer' && (
+        <>
+          <path d="M0 1A10 10 0 0 1 20 1Z" fill={colors.primary} />
+          <rect x="-4" y="0" width="29" height="3" fill={colors.primary} />
+          <rect x="0" y="-3" width="20" height="3" fill={colors.accent} />
+          <rect x="8.5" y="-11" width="3" height="3" fill={colors.secondary} />
+        </>
+      )}
       {hatId === 'halo' && (
         <ellipse cx="10" cy="-10" rx="10" ry="3" stroke={colors.primary} strokeWidth="2.5" fill="none" />
       )}

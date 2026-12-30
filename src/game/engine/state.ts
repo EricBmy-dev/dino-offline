@@ -8,6 +8,7 @@ import {
   GameMode,
   GameState,
   GhostSample,
+  GravityPortal,
   HatId,
   HazardAlertKind,
   Obstacle,
@@ -101,6 +102,7 @@ export class EngineState {
       'arctic-glacier': 'Toundra Glaciaire',
       'kyoto-dusk': 'Crépuscule de Kyoto',
       'lunar-orbit': 'Cratère Lunaire',
+      'primal-jungle': 'Jungle Primitive',
     },
     nearMiss: 'FRÔLÉ',
     overtake: 'DÉPASSÉ !',
@@ -170,11 +172,18 @@ export class EngineState {
   public lastReportedCombo = 0;
   public callouts: FloatingCallout[] = [];
 
+  // Inverted gravity: heights are measured from the ceiling while `onCeiling`
+  public onCeiling = false;
+  public gravityPortal: GravityPortal | null = null;
+  public nextPortalDist = 0;
+  public flipTimer = 0;
+
   // World-specific hazard state
   public hazards: WorldHazard[] = [];
   public hazardCooldown = 8;
   public activeHazardAlert: HazardAlertKind = 'none';
   public weatherAlertTimer = 0;
+  public lastHazardDist = -Infinity;
 
   // Ghost runner state
   public ghostPlayback: GhostSample[] = [];

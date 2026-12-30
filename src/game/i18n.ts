@@ -107,6 +107,13 @@ export interface TranslationBundle {
     resume: string;
     restart: string;
     lobby: string;
+    music: string;
+  };
+  share: {
+    button: string;
+    copied: string;
+    failed: string;
+    message: (score: number, where: string, daily: boolean) => string;
   };
   gameOver: {
     title: string;
@@ -278,7 +285,7 @@ const FR_BUNDLE: TranslationBundle = {
     modeDaily: 'Défi du Jour',
     relayTitle: 'Tour du Monde',
     relayTrait: 'Relais tous les 450 pts',
-    relaySummary: 'Les 5 biomes en relais continu · Fantôme du record actif',
+    relaySummary: 'Tous les biomes en relais continu · Fantôme du record actif',
     dailyTitle: 'Défi du Jour',
     dailyTrait: 'Parcours fixé du jour',
     dailySummary: (worldName, dateKey) =>
@@ -304,7 +311,7 @@ const FR_BUNDLE: TranslationBundle = {
       },
       'inverted-gravity': {
         name: 'Gravité Inversée',
-        description: 'Courez tête en bas le long du plafond et sautez vers le bas pour esquiver.',
+        description: 'Des portails vous font tomber vers le plafond, puis revenir au sol. Les obstacles vous y attendent.',
         bonus: '+50% pièces',
       },
       'chaos-waves': {
@@ -352,6 +359,7 @@ const FR_BUNDLE: TranslationBundle = {
       headwind: '← Vent Contraire',
       'sakura-wind': 'Tourbillon Sakura',
       meteor: 'Météore Lunaire !',
+      log: 'Tronc Dévalant !',
     },
     tiers: {
       1: 'Échauffement',
@@ -367,6 +375,16 @@ const FR_BUNDLE: TranslationBundle = {
     resume: 'Reprendre',
     restart: 'Recommencer',
     lobby: 'Salon des Mondes',
+    music: 'Musique',
+  },
+  share: {
+    button: 'Partager',
+    copied: 'Copié !',
+    failed: 'Copie impossible',
+    message: (score, where, daily) =>
+      `🦖 ${score} points sur Dino Offline (${where}). ${
+        daily ? 'Le parcours est le même pour tous aujourd’hui : tu fais mieux ?' : 'Tu fais mieux ?'
+      }`,
   },
   gameOver: {
     title: 'FIN DE PARTIE',
@@ -481,7 +499,7 @@ const FR_BUNDLE: TranslationBundle = {
     trailsLabel: 'Traînées',
     achievementsLabel: 'Succès',
     relayTitle: 'Tour du Monde',
-    relayDesc: 'Marathon continu à travers les 5 biomes',
+    relayDesc: 'Marathon continu à travers tous les biomes',
     dailyRecordTitle: 'Défi du Jour',
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 course' : `${n} courses`),
@@ -539,6 +557,12 @@ const FR_BUNDLE: TranslationBundle = {
       trait: 'Faible Gravité',
       hazardSummary: 'Cristaux, Balises & OVNIs',
     },
+    'primal-jungle': {
+      name: 'Jungle Primitive',
+      subtitle: 'Canopée du Crétacé',
+      trait: 'Lucioles',
+      hazardSummary: 'Plantes Carnivores, Totems & Libellules',
+    },
   },
   skins: {
     'biome-classic': {
@@ -580,6 +604,10 @@ const FR_BUNDLE: TranslationBundle = {
     'prismatic-gold': {
       name: 'Obsidienne Solaire',
       description: 'Obsidienne noir de jais et plaques or fondu',
+    },
+    'moss-hide': {
+      name: 'Peau de Mousse',
+      description: 'Écorce ancienne couverte de mousse',
     },
   },
   hats: {
@@ -627,6 +655,10 @@ const FR_BUNDLE: TranslationBundle = {
       name: 'Auréole Dorée',
       description: 'Anneau lumineux flottant au-dessus',
     },
+    explorer: {
+      name: "Casque d'Explorateur",
+      description: 'Casque couleur sable pour la jungle',
+    },
   },
   trails: {
     none: {
@@ -653,6 +685,10 @@ const FR_BUNDLE: TranslationBundle = {
       name: 'Sillage Stellaire',
       description: 'Poussière cosmique cyan et violette',
     },
+    'firefly-glow': {
+      name: 'Lueur de Lucioles',
+      description: 'Lucioles dorées et vertes derrière vous',
+    },
   },
   titles: {
     rookie: {
@@ -672,8 +708,8 @@ const FR_BUNDLE: TranslationBundle = {
       description: 'Dépassez votre propre fantôme et battez le record',
     },
     'world-hopper': {
-      name: 'Voyageur des 5 Mondes',
-      description: 'Terminez au moins une course dans chacun des 5 biomes',
+      name: 'Voyageur des Mondes',
+      description: 'Terminez au moins une course dans chacun des biomes',
     },
     'relay-champion': {
       name: 'As du Tour du Monde',
@@ -707,7 +743,7 @@ const FR_BUNDLE: TranslationBundle = {
     },
     'all-worlds': {
       name: 'Explorateur de Biomes',
-      description: 'Terminez au moins une course dans les 5 mondes',
+      description: 'Terminez au moins une course dans tous les mondes',
     },
     'coins-50': {
       name: 'Collectionneur de Piste',
@@ -786,7 +822,7 @@ const EN_BUNDLE: TranslationBundle = {
     modeDaily: 'Daily Run',
     relayTitle: 'Tour du Monde',
     relayTrait: 'Shifts every 450 pts',
-    relaySummary: 'All 5 biomes in one escalating relay · Personal-best ghost active',
+    relaySummary: 'Every biome in one escalating relay · Personal-best ghost active',
     dailyTitle: 'Daily Run',
     dailyTrait: 'Seeded daily track',
     dailySummary: (worldName, dateKey) =>
@@ -812,7 +848,7 @@ const EN_BUNDLE: TranslationBundle = {
       },
       'inverted-gravity': {
         name: 'Inverted Gravity',
-        description: 'Run upside-down along the ceiling and jump downward to dodge.',
+        description: 'Portals make you fall to the ceiling, then back to the ground. Obstacles await on both sides.',
         bonus: '+50% coins',
       },
       'chaos-waves': {
@@ -860,6 +896,7 @@ const EN_BUNDLE: TranslationBundle = {
       headwind: '← Headwind',
       'sakura-wind': 'Sakura Swirl',
       meteor: 'Lunar Meteor!',
+      log: 'Rolling Log!',
     },
     tiers: {
       1: 'Warm-Up',
@@ -875,6 +912,16 @@ const EN_BUNDLE: TranslationBundle = {
     resume: 'Resume',
     restart: 'Restart Run',
     lobby: 'World Lobby',
+    music: 'Music',
+  },
+  share: {
+    button: 'Share',
+    copied: 'Copied!',
+    failed: 'Could not copy',
+    message: (score, where, daily) =>
+      `🦖 ${score} points on Dino Offline (${where}). ${
+        daily ? 'Everyone gets the same course today: can you beat it?' : 'Can you beat it?'
+      }`,
   },
   gameOver: {
     title: 'GAME OVER',
@@ -987,7 +1034,7 @@ const EN_BUNDLE: TranslationBundle = {
     trailsLabel: 'Trails',
     achievementsLabel: 'Achievements',
     relayTitle: 'Tour du Monde',
-    relayDesc: 'Continuous marathon across all 5 biomes',
+    relayDesc: 'Continuous marathon across every biome',
     dailyRecordTitle: 'Daily Run',
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 run' : `${n} runs`),
@@ -1045,6 +1092,12 @@ const EN_BUNDLE: TranslationBundle = {
       trait: 'Low-G Float',
       hazardSummary: 'Moon Crystals, Beacons & UFOs',
     },
+    'primal-jungle': {
+      name: 'Primal Jungle',
+      subtitle: 'Cretaceous Canopy',
+      trait: 'Drifting Fireflies',
+      hazardSummary: 'Snapping Plants, Totems & Dragonflies',
+    },
   },
   skins: {
     'biome-classic': {
@@ -1086,6 +1139,10 @@ const EN_BUNDLE: TranslationBundle = {
     'prismatic-gold': {
       name: 'Solar Obsidian',
       description: 'Jet-black obsidian with molten gold plates',
+    },
+    'moss-hide': {
+      name: 'Moss Hide',
+      description: 'Ancient bark hide with blooming moss',
     },
   },
   hats: {
@@ -1133,6 +1190,10 @@ const EN_BUNDLE: TranslationBundle = {
       name: 'Golden Halo',
       description: 'Luminous floating gold ring overhead',
     },
+    explorer: {
+      name: 'Explorer Helmet',
+      description: 'Sand-colored helmet for deep jungles',
+    },
   },
   trails: {
     none: {
@@ -1159,6 +1220,10 @@ const EN_BUNDLE: TranslationBundle = {
       name: 'Starlight Wake',
       description: 'Cosmic cyan & violet star motes',
     },
+    'firefly-glow': {
+      name: 'Firefly Glow',
+      description: 'Golden and lime fireflies in your wake',
+    },
   },
   titles: {
     rookie: {
@@ -1178,8 +1243,8 @@ const EN_BUNDLE: TranslationBundle = {
       description: 'Overtake your own Ghost Runner and set a new record',
     },
     'world-hopper': {
-      name: 'Five-Biome Voyager',
-      description: 'Finish at least one run in all 5 worlds',
+      name: 'World Voyager',
+      description: 'Finish at least one run in every world',
     },
     'relay-champion': {
       name: 'Tour du Monde Ace',
@@ -1213,7 +1278,7 @@ const EN_BUNDLE: TranslationBundle = {
     },
     'all-worlds': {
       name: 'Biome Explorer',
-      description: 'Complete at least one run in all 5 worlds',
+      description: 'Complete at least one run in every world',
     },
     'coins-50': {
       name: 'Track Collector',
