@@ -2,30 +2,12 @@ import { useState } from 'react';
 import { Award, Check, Target, X } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
 import { ACHIEVEMENTS, getUnlockedCosmeticCount } from '../game/quests';
-import {
-  AchievementId,
-  AchievementProgress,
-  DailyQuestState,
-  HatId,
-  Language,
-  LifetimeStats,
-  SkinId,
-  TrailId,
-  WorldConfig,
-} from '../game/types';
+import { AchievementId, SavedProgress, WorldConfig } from '../game/types';
 import { CoinIcon } from './CustomizeModal';
 
 interface QuestsModalProps {
-  language: Language;
+  progress: SavedProgress;
   world: WorldConfig;
-  coins: number;
-  dailyState: DailyQuestState;
-  lifetimeStats: LifetimeStats;
-  totalRuns: number;
-  unlockedSkins: SkinId[];
-  unlockedHats: HatId[];
-  unlockedTrails?: TrailId[];
-  achievements: Record<AchievementId, AchievementProgress>;
   onClose: () => void;
   onClaimQuest: (questId: string) => void;
   onClaimAchievement: (achievementId: AchievementId) => void;
@@ -33,21 +15,24 @@ interface QuestsModalProps {
 }
 
 export function QuestsModal({
-  language,
+  progress,
   world,
-  coins,
-  dailyState,
-  lifetimeStats,
-  totalRuns,
-  unlockedSkins,
-  unlockedHats,
-  unlockedTrails = [],
-  achievements,
   onClose,
   onClaimQuest,
   onClaimAchievement,
   onClaimAll,
 }: QuestsModalProps) {
+  const {
+    language,
+    coins,
+    dailyState,
+    lifetimeStats,
+    totalRuns,
+    unlockedSkins,
+    unlockedHats,
+    unlockedTrails,
+    achievements,
+  } = progress;
   const [tab, setTab] = useState<'daily' | 'achievements'>('daily');
   const p = world.palette;
   const t = getTranslations(language);

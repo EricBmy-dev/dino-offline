@@ -298,7 +298,6 @@ export function applyRunToQuestsAndStats(
   dailyState: DailyQuestState,
   lifetimeStats: LifetimeStats,
   achievements: Record<AchievementId, AchievementProgress>,
-  worldId: WorldId,
   stats: RunStats,
   totalRunsAfter: number,
   unlockedSkins: SkinId[],
@@ -311,9 +310,10 @@ export function applyRunToQuestsAndStats(
   newlyCompletedCount: number;
 } {
   const currentDaily = ensureCurrentDailyState(dailyState);
-  const worldsToday = currentDaily.worldsPlayedToday.includes(worldId)
-    ? currentDaily.worldsPlayedToday
-    : [...currentDaily.worldsPlayedToday, worldId];
+  // A relay run goes through several worlds
+  const worldsToday = Array.from(
+    new Set([...currentDaily.worldsPlayedToday, ...stats.worldsVisited])
+  );
 
   let newlyCompletedCount = 0;
 
@@ -329,7 +329,7 @@ export function applyRunToQuestsAndStats(
         nextProgress = Math.min(q.target, q.progress + stats.score);
         break;
       case 'track-coins':
-        nextProgress = Math.min(q.target, q.progress + stats.coinsCollected);
+        nextProgress = Math.min(q.target, q.progress + stats.trackCoins);
         break;
       case 'clear-obstacles':
         nextProgress = Math.min(q.target, q.progress + stats.obstaclesCleared);
@@ -338,7 +338,7 @@ export function applyRunToQuestsAndStats(
         nextProgress = Math.min(q.target, worldsToday.length);
         break;
       case 'world-score':
-        if (q.targetWorldId === worldId) {
+        if (q.targetWorldId && stats.worldsVisited.includes(q.targetWorldId)) {
           nextProgress = Math.max(q.progress, stats.score);
         }
         break;
@@ -361,21 +361,22 @@ export function applyRunToQuestsAndStats(
     worldsPlayedToday: worldsToday,
   };
 
-  const worldsPlayed = lifetimeStats.worldsPlayed.includes(worldId)
-    ? lifetimeStats.worldsPlayed
-    : [...lifetimeStats.worldsPlayed, worldId];
+  const worldsPlayed = Array.from(
+    new Set([...lifetimeStats.worldsPlayed, ...stats.worldsVisited])
+  );
 
   const nextWorldRuns: Record<WorldId, number> = {
     ...createDefaultWorldRuns(),
     ...(lifetimeStats.worldRuns ?? {}),
   };
   if (stats.mode === 'world') {
+    const [worldId] = stats.worldsVisited;
     nextWorldRuns[worldId] = (nextWorldRuns[worldId] ?? 0) + 1;
   }
 
   const nextLifetime: LifetimeStats = {
     totalObstaclesCleared: lifetimeStats.totalObstaclesCleared + stats.obstaclesCleared,
-    totalTrackCoins: lifetimeStats.totalTrackCoins + stats.coinsCollected,
+    totalTrackCoins: lifetimeStats.totalTrackCoins + stats.trackCoins,
     bestSingleScore: Math.max(lifetimeStats.bestSingleScore, stats.score),
     worldsPlayed,
     totalScore: (lifetimeStats.totalScore ?? 0) + stats.score,

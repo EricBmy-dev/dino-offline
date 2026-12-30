@@ -16,7 +16,7 @@ import {
   TRAIL_MAP,
 } from '../game/cosmetics';
 import { getTranslations } from '../game/i18n';
-import { HatId, Language, SkinId, TrailId, WorldConfig } from '../game/types';
+import { HatId, SavedProgress, SkinId, TrailId, WorldConfig } from '../game/types';
 
 export function CoinIcon({ size = 16 }: { size?: number }) {
   return (
@@ -202,20 +202,8 @@ function HatGlyph({
 }
 
 interface CustomizeModalProps {
-  language: Language;
+  progress: SavedProgress;
   world: WorldConfig;
-  coins: number;
-  selectedSkin: SkinId;
-  selectedHat: HatId;
-  selectedTrail: TrailId;
-  hatTints: Partial<Record<HatId, string>>;
-  unlockedSkins: SkinId[];
-  unlockedHats: HatId[];
-  unlockedTrails: TrailId[];
-  magnetLevel: number;
-  coinGreedLevel: number;
-  shieldCharges: number;
-  headStartCharges: number;
   onClose: () => void;
   onSelectOrUnlockSkin: (skinId: SkinId) => void;
   onSelectOrUnlockHat: (hatId: HatId) => void;
@@ -228,20 +216,8 @@ interface CustomizeModalProps {
 }
 
 export function CustomizeModal({
-  language,
+  progress,
   world,
-  coins,
-  selectedSkin,
-  selectedHat,
-  selectedTrail,
-  hatTints,
-  unlockedSkins,
-  unlockedHats,
-  unlockedTrails,
-  magnetLevel,
-  coinGreedLevel,
-  shieldCharges,
-  headStartCharges,
   onClose,
   onSelectOrUnlockSkin,
   onSelectOrUnlockHat,
@@ -252,6 +228,21 @@ export function CustomizeModal({
   onBuyShield,
   onBuyHeadStart,
 }: CustomizeModalProps) {
+  const {
+    language,
+    coins,
+    selectedSkin,
+    selectedHat,
+    selectedTrail,
+    hatTints = {},
+    unlockedSkins,
+    unlockedHats,
+    unlockedTrails,
+    magnetLevel,
+    coinGreedLevel,
+    shieldCharges,
+    headStartCharges,
+  } = progress;
   const [tab, setTab] = useState<'skins' | 'hats' | 'trails' | 'boosts'>('skins');
   const p = world.palette;
   const t = getTranslations(language);

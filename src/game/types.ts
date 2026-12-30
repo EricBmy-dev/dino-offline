@@ -255,12 +255,15 @@ export interface RunStats {
   peakMultiplier: number;
   difficultyTier: number;
   isNewBest: boolean;
+  /** All coins gained while running: picked up on the track, plus combo, frenzy and boss bonuses */
   coinsCollected: number;
+  /** Only the coins picked up on the track */
+  trackCoins: number;
   distanceBonusCoins: number;
   totalCoinsEarned: number;
   nearMissCount: number;
   maxCombo: number;
-  biomesVisited: number;
+  worldsVisited: WorldId[];
   frenziesCleared: number;
   frenzyBonusCoins: number;
   beatGhost: boolean;
@@ -359,6 +362,8 @@ export interface SavedProgress {
   highScores: Record<WorldId, number>;
   relayHighScore: number;
   dailyChallenge: DailyChallengeState;
+  /** Best scores of runs with modifiers, by record key (see records.ts) */
+  modifiedScores: Partial<Record<string, number>>;
   ghostRuns: Partial<Record<string, GhostSample[]>>;
   totalRuns: number;
   coins: number;

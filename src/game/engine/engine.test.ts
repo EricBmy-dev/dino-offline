@@ -1,0 +1,159 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeContext } from '../../test/fakeCanvas';
+import { GameMode, RunModifierId, RunStats } from '../types';
+import { WORLD_MAP, WORLDS } from '../worlds';
+import { DinoEngine } from './DinoEngine';
+import { LOOKAHEAD } from './constants';
+
+let now = 0;
+let nextFrame: FrameRequestCallback = () => {};
+
+function createEngine(mode: GameMode, screenWidth = 1200) {
+  const canvas = document.createElement('canvas');
+  canvas.getContext = (() => createFakeContext()) as unknown as typeof canvas.getContext;
+  const container = document.createElement('div');
+  container.append(canvas);
+  container.getBoundingClientRect = () => ({ width: screenWidth, height: 720 }) as DOMRect;
+  const onGameOver = vi.fn<(stats: RunStats) => void>();
+  const callbacks = {
+    onScoreChange: () => {},
+    onRunCoinsChange: () => {},
+    onDifficultyChange: () => {},
+    onShieldChange: () => {},
+    onComboChange: () => {},
+    onHazardChange: () => {},
+    onFrenzyChange: () => {},
+    onSpecialEventChange: () => {},
+    onActiveWorldChange: () => {},
+    onGameOver,
+  };
+  const engine = new DinoEngine(
+    canvas,
+    WORLDS[0],
+    mode,
+    0,
+    'biome-classic',
+    'none',
+    'none',
+    0,
+    0,
+    [],
+    callbacks
+  );
+  engine.setDailyChallenge(20261229, WORLD_MAP['volcanic-cinder']);
+  engine.startLoop();
+  return { engine, state: engine.state, onGameOver };
+}
+
+/** Runs the loop, calling `eachFrame` before every image. */
+function play(seconds: number, fps: number, eachFrame: () => void = () => {}) {
+  const end = now + seconds * 1000;
+  while (now < end) {
+    now += 1000 / fps;
+    eachFrame();
+    nextFrame(now);
+  }
+}
+
+/** The course of a run where nothing can hit the dino: what appears, and where. */
+function recordCourse(mode: GameMode, fps: number, screenWidth: number) {
+  const { engine, state } = createEngine(mode, screenWidth);
+  engine.startNewRun();
+  const course = new Map<string, string>();
+  const reactionDistances: number[] = [];
+  play(60, fps, () => {
+    state.invulnerableTimer = 1;
+    for (const o of state.obstacles) {
+      const key = `obstacle ${o.id}`;
+      if (course.has(key)) continue;
+      const position = Math.round(state.scrollDist + o.x - state.dino.x);
+      course.set(key, `${o.kind} ${o.width}x${o.height} at ${position}`);
+      reactionDistances.push(o.x - state.dino.x);
+    }
+  });
+  engine.stopLoop();
+  return { course: [...course.values()], reactionDistances };
+}
+
+beforeEach(() => {
+  now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    nextFrame = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+});
+
+describe('DinoEngine', () => {
+  it('gives everyone the same daily course, whatever the screen', () => {
+    const phone = recordCourse('daily', 60, 390).course;
+    const desktop = recordCourse('daily', 144, 1920).course;
+    expect(phone.length).toBeGreaterThan(30);
+    // The last ones may appear just before or after the cut
+    const common = Math.min(phone.length, desktop.length) - 1;
+    expect(desktop.slice(0, common)).toEqual(phone.slice(0, common));
+  });
+
+  it('shows obstacles from the same distance on every screen', () => {
+    for (const width of [320, 390, 1200, 2560]) {
+      const { reactionDistances } = recordCourse('world', 60, width);
+      expect(Math.min(...reactionDistances)).toBeGreaterThanOrEqual(LOOKAHEAD);
+      expect(Math.max(...reactionDistances)).toBeLessThan(LOOKAHEAD + 80);
+    }
+  });
+
+  it('jumps, ducks and lands', () => {
+    const { engine, state } = createEngine('world');
+    engine.startNewRun();
+    engine.handleJumpDown();
+    play(0.2, 60);
+    expect(state.dino.y).toBeGreaterThan(40);
+    engine.handleJumpUp();
+    play(1, 60);
+    expect(state.dino.isGrounded).toBe(true);
+    engine.handleDuckDown();
+    play(0.1, 60);
+    expect(state.dino.isDucking).toBe(true);
+  });
+
+  it('does not move while paused', () => {
+    const { engine, state } = createEngine('world');
+    engine.startNewRun();
+    play(1, 60);
+    engine.setGameState('PAUSED');
+    const { scrollDist } = state;
+    play(1, 60);
+    expect(state.scrollDist).toBe(scrollDist);
+  });
+
+  it('ends the run on a collision, after the shield is gone', () => {
+    const { engine, state, onGameOver } = createEngine('world');
+    engine.startNewRun(true);
+    play(20, 60);
+    expect(state.shieldActive).toBe(false);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+    const stats = onGameOver.mock.calls[0][0];
+    expect(stats.score).toBeGreaterThan(0);
+    expect(stats.isNewBest).toBe(true);
+  });
+
+  it('refuses boosts in hardcore', () => {
+    const { engine, state } = createEngine('world');
+    const modifiers: RunModifierId[] = ['hardcore-zero-error'];
+    engine.startNewRun(true, true, modifiers);
+    expect(state.shieldActive).toBe(false);
+    expect(state.headStartTimer).toBe(0);
+  });
+
+  it('lists the worlds crossed in a relay run', () => {
+    const { engine, state, onGameOver } = createEngine('relay');
+    engine.startNewRun();
+    play(1, 60);
+    state.distanceScore = 460;
+    play(0.5, 60);
+    state.distanceScore = 910;
+    play(20, 60);
+    expect(onGameOver.mock.calls[0][0].worldsVisited).toEqual(WORLDS.slice(0, 3).map((w) => w.id));
+  });
+});

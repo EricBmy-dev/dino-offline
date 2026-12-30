@@ -20,49 +20,15 @@ import { getTranslations } from '../game/i18n';
 import { ACHIEVEMENTS } from '../game/quests';
 import { exportProgressJson, parseImportedProgressJson } from '../game/storage';
 import { RUNNER_TITLES } from '../game/titles';
-import {
-  AchievementId,
-  AchievementProgress,
-  DailyChallengeState,
-  GhostSample,
-  HatId,
-  Language,
-  LifetimeStats,
-  SavedProgress,
-  SkinId,
-  TitleId,
-  TrailId,
-  WorldConfig,
-  WorldId,
-} from '../game/types';
+import { SavedProgress, TitleId, WorldConfig } from '../game/types';
 import { WORLDS } from '../game/worlds';
 import { CoinIcon, DinoPreviewSvg } from './CustomizeModal';
 import { WorldEmblem } from './WorldEmblem';
 
 interface ProfileModalProps {
-  language: Language;
+  progress: SavedProgress;
   world: WorldConfig;
-  playerName: string;
-  profileCreatedAt: string;
-  coins: number;
-  selectedSkin: SkinId;
-  selectedHat: HatId;
-  selectedTrail: TrailId;
-  selectedTitle: TitleId;
-  hatTints: Partial<Record<HatId, string>>;
-  unlockedSkins: SkinId[];
-  unlockedHats: HatId[];
-  unlockedTrails: TrailId[];
-  unlockedTitles: TitleId[];
-  highScores: Record<WorldId, number>;
-  relayHighScore: number;
-  dailyChallenge: DailyChallengeState;
   dailyWorld: WorldConfig;
-  ghostRuns: Partial<Record<string, GhostSample[]>>;
-  totalRuns: number;
-  lifetimeStats: LifetimeStats;
-  achievements: Record<AchievementId, AchievementProgress>;
-  fullProgressSnapshot: () => SavedProgress;
   onUpdatePlayerName: (name: string) => void;
   onSelectTitle: (titleId: TitleId) => void;
   onImportSave: (imported: SavedProgress) => void;
@@ -71,40 +37,44 @@ interface ProfileModalProps {
 }
 
 export function ProfileModal({
-  language,
+  progress,
   world,
-  playerName,
-  profileCreatedAt,
-  coins,
-  selectedSkin,
-  selectedHat,
-  selectedTrail,
-  selectedTitle,
-  hatTints,
-  unlockedSkins,
-  unlockedHats,
-  unlockedTrails,
-  unlockedTitles,
-  highScores,
-  relayHighScore,
-  dailyChallenge,
   dailyWorld,
-  ghostRuns,
-  totalRuns,
-  lifetimeStats,
-  achievements,
-  fullProgressSnapshot,
   onUpdatePlayerName,
   onSelectTitle,
   onImportSave,
   onResetProgress,
   onClose,
 }: ProfileModalProps) {
+  const {
+    language,
+    playerName,
+    profileCreatedAt,
+    coins,
+    selectedSkin,
+    selectedHat,
+    selectedTrail,
+    selectedTitle,
+    hatTints = {},
+    unlockedSkins,
+    unlockedHats,
+    unlockedTrails,
+    unlockedTitles,
+    highScores,
+    relayHighScore,
+    dailyChallenge,
+    modifiedScores,
+    ghostRuns,
+    totalRuns,
+    lifetimeStats,
+    achievements,
+  } = progress;
   const [tab, setTab] = useState<'overview' | 'records' | 'titles' | 'save'>('overview');
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(playerName);
   const [saveNotice, setSaveNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingImport, setPendingImport] = useState<SavedProgress | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const p = world.palette;
@@ -156,8 +126,7 @@ export function ProfileModal({
   };
 
   const handleExport = () => {
-    const snapshot = fullProgressSnapshot();
-    const json = exportProgressJson(snapshot);
+    const json = exportProgressJson(progress);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -173,6 +142,8 @@ export function ProfileModal({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setPendingImport(null);
+    setSaveNotice(null);
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -182,15 +153,30 @@ export function ProfileModal({
         setSaveNotice({ kind: 'err', text: t.profile.importError });
         return;
       }
-      onImportSave(parsed);
-      setDraftName(parsed.playerName);
       setConfirmReset(false);
-      setSaveNotice({ kind: 'ok', text: t.profile.importSuccess });
+      setPendingImport(parsed);
     };
     reader.onerror = () => {
       setSaveNotice({ kind: 'err', text: t.profile.importError });
     };
     reader.readAsText(file);
+  };
+
+  const renderModifiedBest = (recordKey: string) => {
+    const score = modifiedScores[recordKey] ?? 0;
+    return score > 0 ? (
+      <div className="text-xs font-mono tabular-nums" style={{ color: p.uiMuted }}>
+        {t.profile.modifiedBest(String(score).padStart(5, '0'))}
+      </div>
+    ) : null;
+  };
+
+  const handleConfirmImport = () => {
+    if (!pendingImport) return;
+    onImportSave(pendingImport);
+    setDraftName(pendingImport.playerName);
+    setPendingImport(null);
+    setSaveNotice({ kind: 'ok', text: t.profile.importSuccess });
   };
 
   return (
@@ -628,6 +614,7 @@ export function ProfileModal({
                   >
                     {String(relayHighScore).padStart(5, '0')}
                   </div>
+                  {renderModifiedBest('relay')}
                   <div
                     className="text-xs font-mono"
                     style={{
@@ -671,6 +658,7 @@ export function ProfileModal({
                   >
                     {String(dailyChallenge.highScore).padStart(5, '0')}
                   </div>
+                  {renderModifiedBest('daily')}
                   <div
                     className="text-xs font-mono"
                     style={{
@@ -711,6 +699,7 @@ export function ProfileModal({
                       <div className="font-mono font-bold text-lg tabular-nums">
                         {String(best).padStart(5, '0')}
                       </div>
+                      {renderModifiedBest(w.id)}
                       <div
                         className="text-xs font-mono"
                         style={{ color: hasWorldGhost ? '#0EA5E9' : p.uiMuted }}
@@ -861,6 +850,40 @@ export function ProfileModal({
                     className="hidden"
                   />
                 </div>
+
+                {pendingImport && (
+                  <div className="mt-4 space-y-3">
+                    <p className="text-xs font-medium">
+                      {t.profile.importPrompt(pendingImport.coins, pendingImport.totalRuns)}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmImport}
+                        className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                        style={{
+                          backgroundColor: p.uiAccent,
+                          color: p.uiAccentText,
+                        }}
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{t.profile.importConfirmBtn}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPendingImport(null)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap"
+                        style={{
+                          borderColor: p.uiSurfaceBorder,
+                          color: p.uiText,
+                        }}
+                      >
+                        {t.profile.cancelEdit}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {saveNotice && (
                   <p

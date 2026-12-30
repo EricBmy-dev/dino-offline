@@ -1108,7 +1108,8 @@ export function drawGhostDino(
   groundY: number,
   timeSec: number,
   label: string,
-  unflipText = false
+  unflipText = false,
+  textScale = 1
 ) {
   const footY = groundY - yAboveGround;
   const tint = world.palette.isDarkTheme ? '#38BDF8' : '#0284C7';
@@ -1137,7 +1138,7 @@ export function drawGhostDino(
   }
 
   ctx.globalAlpha = 0.72;
-  ctx.font = '700 10px "JetBrains Mono", monospace';
+  ctx.font = `700 ${10 * textScale}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.fillStyle = tint;
   const tx = x + (isDucking ? 29 : 22);
@@ -1287,11 +1288,12 @@ export function drawWeatherOverlay(
 export function drawFloatingCallouts(
   ctx: CanvasRenderingContext2D,
   callouts: FloatingCallout[],
-  unflipText = false
+  unflipText = false,
+  textScale = 1
 ) {
   if (callouts.length === 0) return;
   ctx.save();
-  ctx.font = '700 13px "JetBrains Mono", monospace';
+  ctx.font = `700 ${13 * textScale}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   for (let i = 0; i < callouts.length; i++) {
     const c = callouts[i];
@@ -1322,16 +1324,17 @@ export function drawBiomeBanner(
   worldName: string,
   width: number,
   groundY: number,
-  alpha: number
+  alpha: number,
+  textScale = 1
 ) {
   if (alpha <= 0.02) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, alpha * 1.4);
   ctx.fillStyle = world.palette.uiSurface;
-  const boxW = Math.min(320, width - 48);
-  const boxH = 44;
+  const boxW = Math.min(320 * textScale, width - 48);
+  const boxH = 44 * textScale;
   const bx = (width - boxW) / 2;
-  const by = Math.max(76, groundY * 0.24);
+  const by = Math.max(76 * textScale, groundY * 0.24);
   ctx.strokeStyle = world.palette.uiAccent;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1340,7 +1343,7 @@ export function drawBiomeBanner(
   ctx.stroke();
 
   ctx.fillStyle = world.palette.uiText;
-  ctx.font = '700 15px "Silkscreen", monospace';
+  ctx.font = `700 ${15 * textScale}px "Silkscreen", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(worldName.toUpperCase(), width / 2, by + boxH / 2);
@@ -1447,7 +1450,8 @@ export function drawAlphaBoss(
   timeSec: number,
   duckLabel: string,
   jumpLabel: string,
-  unflipText = false
+  unflipText = false,
+  textScale = 1
 ) {
   if (!boss.active) return;
 
@@ -1480,16 +1484,17 @@ export function drawAlphaBoss(
     const cueX = Math.max(120, boss.x - 16);
     const cueText = isHigh ? `↓ ${duckLabel}` : `↑ ${jumpLabel}`;
     ctx.globalAlpha = 0.96;
-    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.font = `700 ${13 * textScale}px "JetBrains Mono", monospace`;
     const textW = Math.max(76, ctx.measureText(cueText).width + 18);
+    const boxH = 28 * textScale;
     const boxX = cueX - textW;
-    const boxY = midY - 14;
+    const boxY = midY - boxH / 2;
 
     ctx.fillStyle = '#0F172A';
     ctx.strokeStyle = laneColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(boxX, boxY, textW, 28, 6);
+    ctx.roundRect(boxX, boxY, textW, boxH, 6);
     ctx.fill();
     ctx.stroke();
 

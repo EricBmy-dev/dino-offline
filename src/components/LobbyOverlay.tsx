@@ -9,40 +9,24 @@ import {
   MapPin,
   User,
   Calendar,
+  Download,
   SlidersHorizontal,
 } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
 import { computeModifierBonusPct } from '../game/modifiers';
-import {
-  DailyChallengeState,
-  GameMode,
-  Language,
-  RunModifierId,
-  TitleId,
-  WorldConfig,
-  WorldId,
-} from '../game/types';
+import { getRecord } from '../game/progress';
+import { GameMode, SavedProgress, WorldConfig, WorldId } from '../game/types';
 import { WORLDS } from '../game/worlds';
+import { runAppAction, useAppAction } from '../pwa';
 import { CoinIcon } from './CustomizeModal';
 import { TitleLockup, WorldEmblem } from './WorldEmblem';
 
 interface LobbyOverlayProps {
-  language: Language;
-  selectedMode: GameMode;
+  progress: SavedProgress;
   selectedWorld: WorldConfig;
   dailyWorld: WorldConfig;
-  dailyChallenge: DailyChallengeState;
-  selectedTitle: TitleId;
-  selectedModifiers: RunModifierId[];
-  highScores: Record<WorldId, number>;
-  relayHighScore: number;
   hasGhost: boolean;
-  totalRuns: number;
-  coins: number;
   readyRewards: number;
-  shieldCharges: number;
-  headStartCharges: number;
-  muted: boolean;
   onSelectMode: (mode: GameMode) => void;
   onSelectWorld: (worldId: WorldId) => void;
   onStartRun: () => void;
@@ -55,22 +39,11 @@ interface LobbyOverlayProps {
 }
 
 export function LobbyOverlay({
-  language,
-  selectedMode,
+  progress,
   selectedWorld,
   dailyWorld,
-  dailyChallenge,
-  selectedTitle,
-  selectedModifiers,
-  highScores,
-  relayHighScore,
   hasGhost,
-  totalRuns,
-  coins,
   readyRewards,
-  shieldCharges,
-  headStartCharges,
-  muted,
   onSelectMode,
   onSelectWorld,
   onStartRun,
@@ -81,18 +54,30 @@ export function LobbyOverlay({
   onToggleMute,
   onToggleLanguage,
 }: LobbyOverlayProps) {
+  const {
+    language,
+    selectedMode,
+    dailyChallenge,
+    selectedTitle,
+    selectedModifiers,
+    totalRuns,
+    coins,
+    shieldCharges,
+    headStartCharges,
+    muted,
+  } = progress;
   const p = selectedWorld.palette;
   const t = getTranslations(language);
+  const appAction = useAppAction();
+  const appActionLabel = appAction === 'update' ? t.lobby.updateApp : t.lobby.installApp;
   const modifierBonusPct = computeModifierBonusPct(selectedModifiers);
   const activeWorldText = t.worlds[selectedWorld.id];
   const dailyWorldText = t.worlds[dailyWorld.id];
   const activeTitleText = t.titles[selectedTitle];
-  const activeBest =
-    selectedMode === 'relay'
-      ? relayHighScore
-      : selectedMode === 'daily'
-      ? dailyChallenge.highScore
-      : (highScores[selectedWorld.id] ?? 0);
+  // With modifiers on, the lobby shows the records of runs with modifiers
+  const activeBest = getRecord(progress).best;
+  const relayBest = getRecord(progress, 'relay').best;
+  const dailyBest = getRecord(progress, 'daily').best;
   const modeLabel =
     selectedMode === 'relay'
       ? t.lobby.relayTitle
@@ -116,7 +101,9 @@ export function LobbyOverlay({
               ·
             </span>
             <span className="whitespace-nowrap shrink-0">
-              <span className="hidden sm:inline">{t.lobby.best} </span>
+              <span className="hidden sm:inline">
+                {selectedModifiers.length > 0 ? t.lobby.bestModified : t.lobby.best}{' '}
+              </span>
               {String(activeBest).padStart(5, '0')}
             </span>
             <span className="shrink-0" aria-hidden="true">
@@ -142,6 +129,21 @@ export function LobbyOverlay({
 
           {/* Mobile compact Language + Mute controls in top-right */}
           <div className="flex sm:hidden items-center gap-1.5 pointer-events-auto shrink-0">
+            {appAction && (
+              <button
+                type="button"
+                onClick={runAppAction}
+                aria-label={appActionLabel}
+                className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] px-2 rounded-lg border active:scale-95 cursor-pointer"
+                style={{
+                  backgroundColor: p.uiSurface,
+                  borderColor: p.uiAccent,
+                  color: p.uiText,
+                }}
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleLanguage}
@@ -173,6 +175,24 @@ export function LobbyOverlay({
 
         {/* Navigation Actions: 3 equal ergonomic buttons on mobile, full action bar on sm+ */}
         <div className="grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex sm:items-center pointer-events-auto shrink-0">
+          {appAction && (
+            <button
+              type="button"
+              onClick={runAppAction}
+              aria-label={appActionLabel}
+              title={appActionLabel}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold border transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+              style={{
+                backgroundColor: p.uiSurface,
+                borderColor: p.uiAccent,
+                color: p.uiText,
+              }}
+            >
+              <Download className="w-3.5 h-3.5" style={{ color: p.uiAccent }} />
+              <span className="hidden lg:inline">{appActionLabel}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenProfile}
@@ -245,7 +265,7 @@ export function LobbyOverlay({
             }}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span>{muted ? t.lobby.muted : t.lobby.soundOn}</span>
+            <span className="hidden lg:inline">{muted ? t.lobby.muted : t.lobby.soundOn}</span>
           </button>
         </div>
       </div>
@@ -302,7 +322,7 @@ export function LobbyOverlay({
             <Route className="w-3.5 h-3.5 hidden sm:inline" />
             <span className="font-sans">{t.lobby.modeRelay}</span>
             <span className="hidden sm:inline opacity-80">
-              · {String(relayHighScore).padStart(5, '0')}
+              · {String(relayBest).padStart(5, '0')}
             </span>
           </button>
 
@@ -318,7 +338,7 @@ export function LobbyOverlay({
             <Calendar className="w-3.5 h-3.5 hidden sm:inline" />
             <span className="font-sans">{t.lobby.modeDaily}</span>
             <span className="hidden sm:inline opacity-80">
-              · {String(dailyChallenge.highScore).padStart(5, '0')}
+              · {String(dailyBest).padStart(5, '0')}
             </span>
           </button>
         </div>
@@ -337,7 +357,7 @@ export function LobbyOverlay({
                   : selectedMode === 'daily'
                   ? world.id === dailyWorld.id
                   : idx === 0;
-              const best = highScores[world.id] ?? 0;
+              const best = getRecord({ ...progress, selectedWorld: world.id }, 'world').best;
               const wt = t.worlds[world.id];
               const cardBorderColor =
                 selectedMode === 'relay'
@@ -354,12 +374,7 @@ export function LobbyOverlay({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => {
-                    if (selectedMode !== 'world') {
-                      onSelectMode('world');
-                    }
-                    onSelectWorld(world.id);
-                  }}
+                  onClick={() => onSelectWorld(world.id)}
                   className="group text-left rounded-xl p-2.5 sm:p-3 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[172px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
                   style={{
                     backgroundColor: p.uiSurface,
@@ -382,7 +397,7 @@ export function LobbyOverlay({
                         ? `#${idx + 1}`
                         : selectedMode === 'daily'
                         ? isSelected
-                          ? String(dailyChallenge.highScore).padStart(5, '0')
+                          ? String(dailyBest).padStart(5, '0')
                           : '—'
                         : String(best).padStart(5, '0')}
                     </span>
@@ -429,7 +444,7 @@ export function LobbyOverlay({
           <button
             type="button"
             onClick={onStartRun}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-[44px] px-5 sm:px-7 py-2.5 rounded-lg font-display text-sm sm:text-base tracking-wide transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-[44px] px-2.5 min-[400px]:px-5 sm:px-7 py-2.5 rounded-lg font-display text-sm sm:text-base min-[400px]:tracking-wide transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: p.uiAccent,
               color: p.uiAccentText,
@@ -442,7 +457,7 @@ export function LobbyOverlay({
           <button
             type="button"
             onClick={onOpenModifiers}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[46px] sm:min-h-[44px] px-3 sm:px-4 py-2 rounded-lg border text-xs font-semibold transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[46px] sm:min-h-[44px] px-2 min-[400px]:px-3 sm:px-4 py-2 rounded-lg border text-xs font-semibold transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: p.uiSurface,
               borderColor: modifierBonusPct > 0 ? '#F59E0B' : p.uiSurfaceBorder,

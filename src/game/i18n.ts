@@ -32,6 +32,7 @@ export interface TranslationBundle {
   appSubtitle: string;
   lobby: {
     best: string;
+    bestModified: string;
     runs: string;
     shield: string;
     boost: string;
@@ -42,6 +43,8 @@ export interface TranslationBundle {
     soundOn: string;
     muteAria: string;
     unmuteAria: string;
+    installApp: string;
+    updateApp: string;
     startRun: string;
     controlsHint: string;
     mobileControlsHint: string;
@@ -121,7 +124,7 @@ export interface TranslationBundle {
     relayLabel: string;
     dailyLabel: string;
     earned: (n: number) => string;
-    breakdown: (track: number, bonus: number) => string;
+    breakdown: (track: number, bonus: number, modifiers: number) => string;
     balance: string;
     playAgain: string;
     quests: string;
@@ -215,6 +218,7 @@ export interface TranslationBundle {
     dailyDesc: (dateKey: string, worldName: string) => string;
     runsCount: (n: number) => string;
     bestLabel: string;
+    modifiedBest: (score: string) => string;
     ghostSaved: string;
     noGhost: string;
     titlesTitle: string;
@@ -227,6 +231,8 @@ export interface TranslationBundle {
     importBtn: string;
     importSuccess: string;
     importError: string;
+    importPrompt: (coins: number, runs: number) => string;
+    importConfirmBtn: string;
     resetBtn: string;
     resetPrompt: string;
     resetConfirmBtn: string;
@@ -250,6 +256,7 @@ const FR_BUNDLE: TranslationBundle = {
   appSubtitle: "Aucune connexion Internet · Choisissez un biome et foncez vers l'horizon",
   lobby: {
     best: 'Record',
+    bestModified: 'Record avec modificateurs',
     runs: 'Courses',
     shield: 'Bouclier',
     boost: 'Boost',
@@ -260,6 +267,8 @@ const FR_BUNDLE: TranslationBundle = {
     soundOn: 'Son Activé',
     muteAria: 'Couper le son',
     unmuteAria: 'Activer le son',
+    installApp: 'Installer',
+    updateApp: 'Mettre à jour',
     startRun: 'Lancer la Course',
     controlsHint: "Espace / Haut Sauter · Bas S'accroupir · Échap Pause",
     mobileControlsHint: 'Touchez pour Sauter · Maintenez Baisser',
@@ -281,7 +290,7 @@ const FR_BUNDLE: TranslationBundle = {
   },
   modifiersModal: {
     title: 'MODIFICATEURS DE COURSE',
-    subtitle: 'Pimentez vos courses avec des règles extrêmes et cumulez les bonus de pièces.',
+    subtitle: 'Pimentez vos courses avec des règles extrêmes et cumulez les bonus de pièces. Ces courses ont leurs propres records.',
     closeAria: 'Fermer les modificateurs',
     activeBonus: (pct) => (pct > 0 ? `Multiplicateur actif : +${pct}% pièces` : 'Aucun modificateur actif'),
     clearAll: 'Tout désactiver',
@@ -379,7 +388,8 @@ const FR_BUNDLE: TranslationBundle = {
     relayLabel: 'Tour du Monde',
     dailyLabel: 'Défi du Jour',
     earned: (n) => `+${n} Gagnées`,
-    breakdown: (track, bonus) => `(${track} piste + ${bonus} bonus)`,
+    breakdown: (track, bonus, modifiers) =>
+      `(${track} piste + ${bonus} bonus${modifiers > 0 ? ` + ${modifiers} modificateurs` : ''})`,
     balance: 'Solde',
     playAgain: 'Rejouer',
     quests: 'Quêtes',
@@ -476,6 +486,7 @@ const FR_BUNDLE: TranslationBundle = {
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 course' : `${n} courses`),
     bestLabel: 'Record',
+    modifiedBest: (score) => `${score} avec modificateurs`,
     ghostSaved: 'Fantôme enregistré',
     noGhost: 'Aucun fantôme',
     titlesTitle: 'Titres de Coureur',
@@ -489,6 +500,9 @@ const FR_BUNDLE: TranslationBundle = {
     importBtn: 'Importer JSON',
     importSuccess: 'Sauvegarde importée avec succès.',
     importError: 'Fichier invalide ou corrompu.',
+    importPrompt: (coins, runs) =>
+      `Remplacer votre progression actuelle par cette sauvegarde (${coins} pièces, ${runs} courses) ?`,
+    importConfirmBtn: 'Remplacer ma progression',
     resetBtn: 'Réinitialiser le profil',
     resetPrompt: 'Effacer définitivement toutes vos données locales sur ce navigateur ?',
     resetConfirmBtn: 'Confirmer la réinitialisation',
@@ -750,6 +764,7 @@ const EN_BUNDLE: TranslationBundle = {
   appSubtitle: 'No internet connection · Choose a biome and sprint across the horizon',
   lobby: {
     best: 'Best',
+    bestModified: 'Best with modifiers',
     runs: 'Runs',
     shield: 'Shield',
     boost: 'Boost',
@@ -760,6 +775,8 @@ const EN_BUNDLE: TranslationBundle = {
     soundOn: 'Sound On',
     muteAria: 'Mute sound',
     unmuteAria: 'Unmute sound',
+    installApp: 'Install',
+    updateApp: 'Update',
     startRun: 'Start Run',
     controlsHint: 'Space / Up Jump · Down Duck · Esc Pause',
     mobileControlsHint: 'Tap to Jump · Hold Duck to Slide',
@@ -781,7 +798,7 @@ const EN_BUNDLE: TranslationBundle = {
   },
   modifiersModal: {
     title: 'RUN MODIFIERS',
-    subtitle: 'Stack optional hardcore twists before starting to boost your coin rewards.',
+    subtitle: 'Stack optional hardcore twists before starting to boost your coin rewards. These runs have their own records.',
     closeAria: 'Close modifiers',
     activeBonus: (pct) => (pct > 0 ? `Active multiplier: +${pct}% coins` : 'No active modifiers'),
     clearAll: 'Reset All',
@@ -879,7 +896,8 @@ const EN_BUNDLE: TranslationBundle = {
     relayLabel: 'Tour du Monde',
     dailyLabel: 'Daily Run',
     earned: (n) => `+${n} Earned`,
-    breakdown: (track, bonus) => `(${track} track + ${bonus} bonus)`,
+    breakdown: (track, bonus, modifiers) =>
+      `(${track} track + ${bonus} bonus${modifiers > 0 ? ` + ${modifiers} modifiers` : ''})`,
     balance: 'Balance',
     playAgain: 'Play Again',
     quests: 'Quests',
@@ -974,6 +992,7 @@ const EN_BUNDLE: TranslationBundle = {
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 run' : `${n} runs`),
     bestLabel: 'Best',
+    modifiedBest: (score) => `${score} with modifiers`,
     ghostSaved: 'Ghost saved',
     noGhost: 'No ghost yet',
     titlesTitle: 'Runner Titles',
@@ -987,6 +1006,9 @@ const EN_BUNDLE: TranslationBundle = {
     importBtn: 'Import JSON',
     importSuccess: 'Save backup imported successfully.',
     importError: 'Invalid or corrupted save file.',
+    importPrompt: (coins, runs) =>
+      `Replace your current progress with this save (${coins} coins, ${runs} runs)?`,
+    importConfirmBtn: 'Replace My Progress',
     resetBtn: 'Reset Local Data',
     resetPrompt: 'Permanently erase all local records, coins, and unlocks on this browser?',
     resetConfirmBtn: 'Confirm Reset',
