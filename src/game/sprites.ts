@@ -370,6 +370,76 @@ export function drawWorldSkyAndParallax(
       drawPalm(ctx, x - offMid + 60, groundY, 128, p.parallaxMid, timeSec);
       drawPalm(ctx, x - offMid + 225, groundY, 92, p.parallaxMid, timeSec + 2);
     }
+  } else if (world.id === 'sunken-reef') {
+    // Sunlight falling through the surface
+    ctx.fillStyle = 'rgba(165, 243, 252, 0.07)';
+    for (let i = 0; i < 4; i++) {
+      const topX = width * (0.12 + i * 0.25) + Math.sin(timeSec * 0.4 + i) * 14;
+      ctx.beginPath();
+      ctx.moveTo(topX, 0);
+      ctx.lineTo(topX + 46, 0);
+      ctx.lineTo(topX - 40, groundY);
+      ctx.lineTo(topX - 150, groundY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Broken columns of a drowned city
+    ctx.fillStyle = p.parallaxFar;
+    const farSpan = 420;
+    const offFar = (scrollDist * 0.08) % farSpan;
+    for (let x = -farSpan; x < width + farSpan; x += farSpan) {
+      const cx = x - offFar;
+      ctx.fillRect(cx + 30, groundY - 104, 20, 104);
+      ctx.fillRect(cx + 86, groundY - 104, 20, 104);
+      ctx.fillRect(cx + 20, groundY - 118, 96, 14);
+      ctx.fillRect(cx + 142, groundY - 62, 20, 62);
+      ctx.beginPath();
+      ctx.moveTo(cx + 190, groundY);
+      ctx.quadraticCurveTo(cx + 280, groundY - 86, cx + 390, groundY);
+      ctx.fill();
+    }
+
+    // A small shoal
+    const shoalX = width + 80 - ((scrollDist * 0.12 + timeSec * 14) % (width + 260));
+    for (let i = 0; i < 7; i++) {
+      const fx = shoalX + (i % 4) * 22 + (i > 3 ? 11 : 0);
+      const fy = groundY * 0.42 + (i > 3 ? 14 : 0) + Math.sin(timeSec * 2 + i) * 3;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + 9, fy - 4);
+      ctx.lineTo(fx + 17, fy + 3);
+      ctx.lineTo(fx + 17, fy - 3);
+      ctx.lineTo(fx + 9, fy + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Kelp swaying in front of it
+    ctx.strokeStyle = p.parallaxMid;
+    ctx.lineCap = 'round';
+    const midSpan = 260;
+    const offMid = (scrollDist * 0.17) % midSpan;
+    for (let x = -midSpan; x < width + midSpan; x += midSpan) {
+      const stems = [[40, 96], [56, 132], [74, 82], [176, 110], [192, 70]];
+      for (const [dx, height] of stems) {
+        const footX = x - offMid + dx;
+        const sway = Math.sin(timeSec * 1.1 + dx) * 9;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(footX, groundY);
+        ctx.bezierCurveTo(
+          footX - 12,
+          groundY - height * 0.4,
+          footX + 14 + sway * 0.5,
+          groundY - height * 0.7,
+          footX + sway,
+          groundY - height
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = 'butt';
   }
 }
 
@@ -464,6 +534,15 @@ export function drawGround(
       ctx.fillRect(gx + 16, groundY + 5, 2, 8);
       ctx.fillRect(gx + 20, groundY + 8, 2, 5);
       ctx.fillRect(gx + 58, groundY + 15, 13, 2);
+    } else if (world.id === 'sunken-reef') {
+      // Ripples in the sand and a shell
+      ctx.fillStyle = groundDetail;
+      ctx.fillRect(gx + 8, groundY + 9, 20, 2);
+      ctx.fillRect(gx + 18, groundY + 14, 24, 2);
+      ctx.fillStyle = groundLine;
+      ctx.beginPath();
+      ctx.arc(gx + 68, groundY + 14, 5, Math.PI, 0);
+      ctx.fill();
     } else {
       ctx.fillStyle = groundDetail;
       ctx.fillRect(gx + 14, groundY + 8, 8, 2);
@@ -894,6 +973,23 @@ function drawDinoWorldFlair(
       ctx.fillRect(headX + 3, y + 18 + sway, 6, 4);
       ctx.fillRect(headX - 1, y + 25 - sway, 6, 4);
     }
+  } else if (world.id === 'sunken-reef') {
+    // Snorkel, and fins along the spine
+    const x = isDucking ? headX - 6 : headX + 14;
+    const top = isDucking ? y - 7 : y - 9;
+    ctx.fillStyle = accent;
+    ctx.fillRect(x, top, 3, 16);
+    ctx.fillRect(x, top + 14, 8, 3);
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x, top - 2, 3, 4);
+    ctx.fillStyle = accent;
+    const sway = runFrame === 0 ? 0 : 1;
+    if (isDucking) {
+      ctx.fillRect(headX - 22, y + 1 - sway, 7, 4);
+    } else {
+      ctx.fillRect(headX + 6, y + 14 - sway, 7, 5);
+      ctx.fillRect(headX + 1, y + 22 + sway, 6, 5);
+    }
   }
 }
 
@@ -1036,6 +1132,28 @@ export function drawObstacle(
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+    } else if (world.id === 'sunken-reef') {
+      // Jellyfish: the bell squeezes as it swims
+      const cx = x + obs.width / 2;
+      const bellW = flapUp ? 20 : 17;
+      const bellH = flapUp ? 15 : 18;
+      ctx.fillStyle = flyerAccent;
+      for (let i = 0; i < 4; i++) {
+        const tx = cx - 13 + i * 8;
+        const drift = Math.sin(timeSec * 7 + i + obs.id) * 2;
+        ctx.fillRect(tx + drift, y + 17, 3, 8);
+        ctx.fillRect(tx - drift, y + 23, 3, 7 - (i % 2) * 2);
+      }
+      ctx.fillStyle = flyerPrimary;
+      ctx.beginPath();
+      ctx.ellipse(cx, y + 18, bellW, bellH, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FAF5FF';
+      ctx.fillRect(cx - 9, y + 8, 5, 4);
+      ctx.fillStyle = '#581C87';
+      ctx.fillRect(cx - 8, y + 13, 3, 3);
+      ctx.fillRect(cx + 3, y + 13, 3, 3);
     } else {
       // Lunar UFO Saucer
       const hover = Math.sin(timeSec * 8 + obs.id) * 2;
@@ -1209,6 +1327,40 @@ export function drawObstacle(
         ctx.fillStyle = '#FEF3C7';
         ctx.fillRect(cx - r * 0.7, mouthY - r * 0.55, 3, 3);
         ctx.fillRect(cx - r * 0.7, mouthY + r * 0.25, 3, 3);
+      }
+    }
+  } else if (world.id === 'sunken-reef') {
+    if (obs.kind === 'ground-tall') {
+      // Broken column of the drowned city
+      const top = baseY - obs.height;
+      ctx.fillStyle = '#CBD5C0';
+      ctx.fillRect(baseX + 4, top + 4, obs.width - 8, obs.height - 4);
+      ctx.fillRect(baseX, baseY - 8, obs.width, 8);
+      ctx.fillRect(baseX, top + 9, obs.width, 6);
+      ctx.fillRect(baseX + 4, top, 9, 6);
+      ctx.fillStyle = '#8FA596';
+      ctx.fillRect(baseX + 10, top + 17, 2, obs.height - 27);
+      ctx.fillRect(baseX + 18, top + 17, 2, obs.height - 27);
+      ctx.fillStyle = primary;
+      ctx.fillRect(baseX + obs.width - 9, baseY - 18, 6, 10);
+    } else {
+      // Branching corals
+      const corals = obs.kind === 'ground-cluster' ? 3 : obs.variant === 1 ? 2 : 1;
+      const cw = obs.width / corals;
+      for (let i = 0; i < corals; i++) {
+        const cx = baseX + (i + 0.5) * cw;
+        const h = obs.height - (i % 2 === 1 ? 8 : 0);
+        const arm = Math.min(9, cw * 0.36);
+        ctx.fillStyle = i % 2 === 1 ? '#FDBA74' : primary;
+        ctx.fillRect(cx - 3, baseY - h, 6, h);
+        ctx.fillRect(cx - arm - 2, baseY - h * 0.5, arm + 2, 5);
+        ctx.fillRect(cx - arm - 2, baseY - h * 0.82, 5, h * 0.36);
+        ctx.fillRect(cx, baseY - h * 0.38, arm + 2, 5);
+        ctx.fillRect(cx + arm - 3, baseY - h * 0.72, 5, h * 0.4);
+        ctx.fillStyle = secondary;
+        ctx.fillRect(cx - 2, baseY - h, 4, 3);
+        ctx.fillRect(cx - arm - 1, baseY - h * 0.82, 3, 3);
+        ctx.fillRect(cx + arm - 2, baseY - h * 0.72, 3, 3);
       }
     }
   }
@@ -1449,6 +1601,34 @@ export function drawWorldHazard(
     ctx.stroke();
     ctx.fillStyle = '#65A30D';
     ctx.fillRect(r - 5, -4, 6, 8);
+  } else if (hazard.kind === 'puffer-fish') {
+    const r = hazard.height / 2;
+    const cx = hazard.x + hazard.width / 2;
+    const cy = groundY - r;
+    // Spines come out as it swells
+    ctx.fillStyle = '#FEF3C7';
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * Math.PI * 2 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle - 0.16) * r * 0.9, cy + Math.sin(angle - 0.16) * r * 0.9);
+      ctx.lineTo(cx + Math.cos(angle) * (r + r * 0.24), cy + Math.sin(angle) * (r + r * 0.12));
+      ctx.lineTo(cx + Math.cos(angle + 0.16) * r * 0.9, cy + Math.sin(angle + 0.16) * r * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(cx + r * 0.8, cy - 5 + Math.sin(timeSec * 12) * 2, 9, 8);
+    ctx.fillStyle = '#FBBF24';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1, 0.25, Math.PI - 0.25);
+    ctx.fill();
+    ctx.fillStyle = '#07304A';
+    ctx.fillRect(cx - r * 0.65, cy - r * 0.4, 4, 5);
+    ctx.fillRect(cx - r * 0.98, cy + 1, 5, 3);
   } else if (hazard.kind === 'sakura-swirl') {
     const cx = hazard.x;
     const cy = groundY - hazard.y;

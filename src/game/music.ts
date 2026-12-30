@@ -1,4 +1,4 @@
-import { soundSynth } from './audio';
+import { soundSynth, toGain } from './audio';
 import { WorldId } from './types';
 
 /**
@@ -103,6 +103,18 @@ export const SONGS: Record<WorldId, Song> = {
     leadWave: 'triangle',
     bassWave: 'triangle',
   },
+  'sunken-reef': {
+    bpm: 96,
+    root: 36,
+    scale: LYDIAN,
+    chords: [0, 4, 1, 0],
+    lead: '0.2.4.6.9...7...6.4.2.4.6.......',
+    bass: '0.....4...7.....',
+    kick: 'x.......x.......',
+    hat: '......x.......x.',
+    leadWave: 'sine',
+    bassWave: 'triangle',
+  },
 };
 
 const LOOKAHEAD_SEC = 0.25;
@@ -198,6 +210,7 @@ class MusicPlayer {
   private step = 0;
   private nextTime = 0;
   private rush = false;
+  private volume = 1;
 
   /** Starts the loop of a world, or moves on to it. Does nothing while the sound is off. */
   public play(worldId: WorldId) {
@@ -208,7 +221,7 @@ class MusicPlayer {
     if (!ctx) return;
     this.song = song;
     this.out = ctx.createGain();
-    this.out.gain.setValueAtTime(VOLUME, ctx.currentTime);
+    this.out.gain.setValueAtTime(VOLUME * toGain(this.volume), ctx.currentTime);
     this.out.connect(ctx.destination);
     this.step = 0;
     this.nextTime = ctx.currentTime + 0.08;
@@ -229,6 +242,12 @@ class MusicPlayer {
     out.gain.cancelScheduledValues(now);
     out.gain.setTargetAtTime(0, now, 0.04);
     setTimeout(() => out.disconnect(), 400);
+  }
+
+  /** From 0 to 1. Can change while playing. */
+  public setVolume(volume: number) {
+    this.volume = volume;
+    this.out?.gain.setTargetAtTime(VOLUME * toGain(volume), this.out.context.currentTime, 0.03);
   }
 
   public setRush(rush: boolean) {

@@ -13,6 +13,8 @@ import { EngineState } from './state';
 
 /** The log rolls towards the dino, a little faster than the track */
 export const LOG_SPEED_MULT = 1.08;
+const PUFFER_SMALL = 20;
+const PUFFER_BIG = 42;
 
 export function setHazardAlert(s: EngineState, next: HazardAlertKind) {
   if (s.activeHazardAlert !== next) {
@@ -134,6 +136,27 @@ export function triggerWorldHazard(s: EngineState, effectiveSpeed: number) {
     });
     setHazardAlert(s, 'log');
     s.hazardCooldown = (10 + s.rand('hazards') * 5) * cooldownFactor;
+  } else if (s.world.id === 'sunken-reef') {
+    // Fully puffed up well before the dino gets there
+    const inflateIn = Math.min(0.8, HAZARD_REVEAL_TRAVEL / effectiveSpeed);
+    s.hazards.push({
+      id: s.hazardIdCounter++,
+      kind: 'puffer-fish',
+      x: s.width + 60,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      width: 40,
+      height: PUFFER_SMALL,
+      timer: inflateIn,
+      maxTimer: inflateIn,
+      warned: true,
+      erupted: true,
+      passed: false,
+      minClearance: 999,
+    });
+    setHazardAlert(s, 'puffer');
+    s.hazardCooldown = (10 + s.rand('hazards') * 5) * cooldownFactor;
   }
 }
 
@@ -142,7 +165,8 @@ function hasGroundHazard(s: EngineState): boolean {
   return (
     s.world.id === 'volcanic-cinder' ||
     s.world.id === 'lunar-orbit' ||
-    s.world.id === 'primal-jungle'
+    s.world.id === 'primal-jungle' ||
+    s.world.id === 'sunken-reef'
   );
 }
 
@@ -158,7 +182,7 @@ function isHazardDue(s: EngineState, courseProgress: number): boolean {
 }
 
 /**
- * Sends a lava plume, a meteor or a log in place of the next obstacle when one is due, so that it
+ * Sends a lava plume, a meteor, a log or a puffer fish in place of the next obstacle when one is due, so that it
  * never lands right against another one. Returns the distance to the obstacle after it, or null.
  */
 export function trySpawnGroundHazard(
@@ -195,7 +219,7 @@ export function updateHazardSpawner(
   }
 }
 
-/** Moves lava plumes, meteors, logs and swirls. Returns false when the run is over. */
+/** Moves lava plumes, meteors, logs, puffer fish and swirls. Returns false when the run is over. */
 export function updateHazards(
   s: EngineState,
   dt: number,
@@ -271,9 +295,13 @@ export function updateHazards(
           registerNearMiss(s);
         }
       }
-    } else if (h.kind === 'lunar-meteor' || h.kind === 'rolling-log') {
+    } else if (h.kind !== 'sakura-swirl') {
       if (h.kind === 'rolling-log') {
         h.x -= effectiveSpeed * LOG_SPEED_MULT * dt;
+      } else if (h.kind === 'puffer-fish') {
+        h.x -= effectiveSpeed * dt;
+        h.timer = Math.max(0, h.timer - dt);
+        h.height = PUFFER_BIG - (PUFFER_BIG - PUFFER_SMALL) * (h.timer / h.maxTimer);
       } else if (h.y > 0) {
         h.x += h.vx * dt;
         h.y += h.vy * dt;
@@ -328,7 +356,7 @@ export function updateHazards(
           registerNearMiss(s);
         }
       }
-    } else if (h.kind === 'sakura-swirl') {
+    } else {
       h.x -= effectiveSpeed * 1.12 * dt;
       h.y = 66 + Math.sin(s.timeSec * 5 + h.id) * 14;
       if (Math.random() > 0.3) {

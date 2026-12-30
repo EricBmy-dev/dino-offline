@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { EngineCallbacks } from './engine';
-import { FrenzyPhase, HazardAlertKind, SpecialEventStatus } from './types';
+import { FrenzyPhase, HazardAlertKind, SpecialEventStatus, TutorialPrompt } from './types';
 
 /** What changes all the time during a run. Kept out of React state so that App stays still. */
 export interface HudState {
@@ -17,6 +17,7 @@ export interface HudState {
   frenzyTimerRatio: number;
   frenzyWaveCount: number;
   specialEvent: SpecialEventStatus;
+  tutorial: TutorialPrompt;
 }
 
 export type HudStore = ReturnType<typeof createHudStore>;
@@ -43,6 +44,7 @@ export function createHudStore() {
       bossTotal: 3,
       bossLane: 'none',
     },
+    tutorial: 'none',
   };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<HudState>) => {
@@ -51,7 +53,10 @@ export function createHudStore() {
   };
 
   // The engine sends everything again at the start of each run: no reset needed here
-  const callbacks: Omit<EngineCallbacks, 'onActiveWorldChange' | 'onGameOver'> = {
+  const callbacks: Omit<
+    EngineCallbacks,
+    'onActiveWorldChange' | 'onTutorialEnd' | 'onGameOver'
+  > = {
     onScoreChange: (score, milestoneActive) => set({ score, milestoneActive }),
     onRunCoinsChange: (runCoins) => set({ runCoins }),
     onDifficultyChange: (difficultyTier, speedMultiplier) =>
@@ -62,6 +67,7 @@ export function createHudStore() {
     onFrenzyChange: (frenzyPhase, frenzyTimerRatio, frenzyWaveCount) =>
       set({ frenzyPhase, frenzyTimerRatio, frenzyWaveCount }),
     onSpecialEventChange: (specialEvent) => set({ specialEvent }),
+    onTutorialChange: (tutorial) => set({ tutorial }),
   };
 
   return {

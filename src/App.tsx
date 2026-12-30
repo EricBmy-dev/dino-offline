@@ -6,16 +6,21 @@ import { GameOverModal, PauseModal } from './components/ModalOverlays';
 import { ModifiersModal } from './components/ModifiersModal';
 import { ProfileModal } from './components/ProfileModal';
 import { QuestsModal } from './components/QuestsModal';
+import { SettingsModal, SettingsPatch } from './components/SettingsModal';
 import { soundSynth } from './game/audio';
 import { DinoEngine, EngineLocalizedLabels } from './game/engine';
+import { haptics } from './game/haptics';
 import { createHudStore } from './game/hud';
 import { getTranslations } from './game/i18n';
+import { music } from './game/music';
+import { getNextGoals } from './game/nextGoals';
 import {
   applyRun,
   getRecord,
   getStartWorld,
   ProgressPatch,
   rollDailyChallenge,
+  RunOutcome,
 } from './game/progress';
 import { countReadyRewards, ensureCurrentDailyState } from './game/quests';
 import {
@@ -47,7 +52,7 @@ import { useKeyboardControls } from './hooks/useKeyboardControls';
 import { useMusic } from './hooks/useMusic';
 import { useProgress } from './hooks/useProgress';
 
-type ModalName = 'customize' | 'quests' | 'profile' | 'modifiers';
+type ModalName = 'customize' | 'quests' | 'profile' | 'modifiers' | 'settings';
 
 function buildEngineLabels(lang: Language): EngineLocalizedLabels {
   const t = getTranslations(lang);
@@ -64,6 +69,15 @@ function buildEngineLabels(lang: Language): EngineLocalizedLabels {
     alphaDuck: t.hud.alphaBossDuck,
     alphaJump: t.hud.alphaBossJump,
   };
+}
+
+const MUSIC_PREVIEW_MS = 2500;
+
+function applySettings({ muted, musicVolume, effectsVolume, vibrationOn }: SavedProgress) {
+  soundSynth.setMuted(muted);
+  soundSynth.setVolume(effectsVolume);
+  music.setVolume(musicVolume);
+  haptics.setEnabled(vibrationOn);
 }
 
 /** Gives the engine what it needs from the progress. Safe at any time, even during a run. */
@@ -96,7 +110,7 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const gameStateRef = useRef(gameState);
   const [openModal, setOpenModal] = useState<ModalName | null>(null);
-  const [lastRunStats, setLastRunStats] = useState<RunStats | null>(null);
+  const [lastRun, setLastRun] = useState<{ stats: RunStats; outcome: RunOutcome } | null>(null);
 
   const changeGameState = useCallback((next: GameState) => {
     gameStateRef.current = next;
@@ -105,10 +119,11 @@ export default function App() {
 
   const { progress, progressRef, restorePendingRef, update, replace } = useProgress({
     onUpdate: (next) => {
+      applySettings(next);
       if (engineRef.current) syncEngineSettings(engineRef.current, next);
     },
     onReplace: (next) => {
-      soundSynth.setMuted(next.muted);
+      applySettings(next);
       setActiveWorld(getStartWorld(next));
       if (engineRef.current) {
         syncEngineSettings(engineRef.current, next);
@@ -120,9 +135,16 @@ export default function App() {
   // The world of the current run: it changes on the way in relay mode
   const [activeWorld, setActiveWorld] = useState(() => getStartWorld(progress));
 
-  const { language, muted, musicOn, selectedMode, selectedModifiers, dailyChallenge } = progress;
+  const { language, muted, musicVolume, selectedMode, selectedModifiers, dailyChallenge } = progress;
 
-  useMusic(hud, activeWorld.id, gameState === 'PLAYING' && musicOn && !muted);
+  // A few seconds of music while its volume is being set
+  const [previewingMusic, setPreviewingMusic] = useState(false);
+  const previewTimerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(previewTimerRef.current), []);
+
+  const musicPlaying = gameState === 'PLAYING' || previewingMusic;
+  const musicWorldId = gameState === 'TITLE_MENU' ? getStartWorld(progress).id : activeWorld.id;
+  useMusic(hud, musicWorldId, musicPlaying && musicVolume > 0 && !muted);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -131,9 +153,9 @@ export default function App() {
   const onGameOverRef = useRef<(stats: RunStats, ghost: GhostSample[]) => void>(() => {});
   onGameOverRef.current = (stats, recordedGhost) => {
     gameOverTimestampRef.current = performance.now();
-    const { patch, isNewBest } = applyRun(progressRef.current, stats, recordedGhost);
+    const { patch, outcome } = applyRun(progressRef.current, stats, recordedGhost);
     update(patch);
-    setLastRunStats({ ...stats, isNewBest });
+    setLastRun({ stats: { ...stats, isNewBest: outcome.isNewBest }, outcome });
     changeGameState('GAME_OVER');
   };
 
@@ -144,7 +166,7 @@ export default function App() {
     const saved = progressRef.current;
     const record = getRecord(saved);
 
-    soundSynth.setMuted(saved.muted);
+    applySettings(saved);
     const engine = new DinoEngine(
       canvas,
       WORLD_MAP[saved.selectedWorld],
@@ -159,6 +181,7 @@ export default function App() {
       {
         ...hud.callbacks,
         onActiveWorldChange: setActiveWorld,
+        onTutorialEnd: () => update({ tutorialDone: true }),
         onGameOver: (stats, ghost) => onGameOverRef.current(stats, ghost),
       }
     );
@@ -174,7 +197,7 @@ export default function App() {
       engine.stopLoop();
       engineRef.current = null;
     };
-  }, [hud, progressRef]);
+  }, [hud, progressRef, update]);
 
   /** Buys, equips or claims something, with the matching sound. Does nothing if not allowed. */
   const apply = (patch: ProgressPatch | null) => {
@@ -214,8 +237,16 @@ export default function App() {
     const rolled = rollDailyChallenge(progressRef.current);
     if (rolled) update(rolled);
 
-    const { selectedModifiers: modifiers, shieldCharges, headStartCharges } = progressRef.current;
-    const boostsAllowed = !modifiers.includes('hardcore-zero-error');
+    const {
+      selectedModifiers: modifiers,
+      shieldCharges,
+      headStartCharges,
+      tutorialDone,
+    } = progressRef.current;
+    // The daily challenge and the modifiers have their own rules: not the place to learn
+    const withTutorial =
+      !tutorialDone && progressRef.current.selectedMode !== 'daily' && modifiers.length === 0;
+    const boostsAllowed = !withTutorial && !modifiers.includes('hardcore-zero-error');
     const useShield = boostsAllowed && shieldCharges > 0;
     const useHeadStart = boostsAllowed && headStartCharges > 0;
     if (useShield || useHeadStart) {
@@ -226,9 +257,9 @@ export default function App() {
     }
 
     setOpenModal(null);
-    setLastRunStats(null);
+    setLastRun(null);
     changeGameState('PLAYING');
-    engineRef.current?.startNewRun(useShield, useHeadStart, modifiers);
+    engineRef.current?.startNewRun(useShield, useHeadStart, modifiers, withTutorial);
     soundSynth.playSelect();
   };
 
@@ -245,23 +276,38 @@ export default function App() {
     changeGameState('PLAYING');
   };
 
+  const replayTutorial = () => {
+    selectStart({ selectedMode: 'world', selectedModifiers: [], tutorialDone: false });
+    startRun();
+  };
+
   const returnToLobby = () => {
-    setLastRunStats(null);
+    setLastRun(null);
     changeGameState('TITLE_MENU');
     engineRef.current?.setGameState('TITLE_MENU');
     soundSynth.playSelect();
   };
 
   const toggleMute = () => {
-    soundSynth.setMuted(!muted);
-    apply({ muted: !muted });
+    update({ muted: !muted });
+    soundSynth.playSelect();
   };
 
-  const toggleMusic = () => {
-    // Asking for music while everything is silent means asking for sound too
-    const next = muted || !musicOn;
-    if (next) soundSynth.setMuted(false);
-    apply(next ? { musicOn: true, muted: false } : { musicOn: false });
+  const changeSettings = (patch: SettingsPatch, preview?: 'music' | 'effects') => {
+    update(patch);
+    if (patch.vibrationOn) haptics.nearMiss();
+    if (preview === 'music') {
+      setPreviewingMusic(true);
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = window.setTimeout(
+        () => setPreviewingMusic(false),
+        MUSIC_PREVIEW_MS
+      );
+    } else if (preview === 'effects') {
+      soundSynth.playCoin();
+    } else {
+      soundSynth.playSelect();
+    }
   };
 
   const toggleLanguage = () => apply({ language: language === 'fr' ? 'en' : 'fr' });
@@ -280,7 +326,15 @@ export default function App() {
   };
 
   const resetProgress = () => {
-    replace({ ...createDefaultProgress(), language, muted, musicOn });
+    const { effectsVolume, vibrationOn } = progress;
+    replace({
+      ...createDefaultProgress(),
+      language,
+      muted,
+      musicVolume,
+      effectsVolume,
+      vibrationOn,
+    });
     returnToLobby();
   };
 
@@ -353,7 +407,7 @@ export default function App() {
             onOpenCustomize={() => showModal('customize')}
             onOpenQuests={openQuests}
             onOpenProfile={() => showModal('profile')}
-            onToggleMute={toggleMute}
+            onOpenSettings={() => showModal('settings')}
             onToggleLanguage={toggleLanguage}
           />
         </div>
@@ -374,28 +428,30 @@ export default function App() {
           onJumpEnd={() => engineRef.current?.handleJumpUp()}
           onDuckStart={() => engineRef.current?.handleDuckDown()}
           onDuckEnd={() => engineRef.current?.handleDuckUp()}
+          onSkipTutorial={() => engineRef.current?.skipTutorial()}
         />
       )}
 
       {gameState === 'PAUSED' && (
         <PauseModal
-          language={language}
+          progress={progress}
           world={activeWorld}
           score={hud.get().score}
           onResume={resume}
           onRestart={startRun}
           onReturnLobby={returnToLobby}
           onToggleLanguage={toggleLanguage}
-          musicOn={musicOn && !muted}
-          onToggleMusic={toggleMusic}
+          onChangeSettings={changeSettings}
         />
       )}
 
-      {gameState === 'GAME_OVER' && lastRunStats && !openModal && (
+      {gameState === 'GAME_OVER' && lastRun && !openModal && (
         <GameOverModal
           language={language}
           world={activeWorld}
-          stats={lastRunStats}
+          stats={lastRun.stats}
+          outcome={lastRun.outcome}
+          nextGoals={getNextGoals(progress, lastRun.stats)}
           highScore={record.best}
           totalCoins={progress.coins}
           readyRewards={readyRewards}
@@ -446,6 +502,16 @@ export default function App() {
             soundSynth.playUnlock();
           }}
           onResetProgress={resetProgress}
+          onClose={() => showModal(null)}
+        />
+      )}
+
+      {openModal === 'settings' && (
+        <SettingsModal
+          progress={progress}
+          world={uiWorld}
+          onChange={changeSettings}
+          onReplayTutorial={replayTutorial}
           onClose={() => showModal(null)}
         />
       )}

@@ -88,12 +88,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
 ];
 
-export function getTodayDateKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+export function getDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function getTodayDateKey(): string {
+  return getDateKey(new Date());
 }
 
 function hashDateKey(dateKey: string): number {
@@ -211,6 +214,7 @@ export function createDefaultWorldRuns(): Record<WorldId, number> {
     'kyoto-dusk': 0,
     'lunar-orbit': 0,
     'primal-jungle': 0,
+    'sunken-reef': 0,
   };
 }
 

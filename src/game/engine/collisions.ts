@@ -1,4 +1,5 @@
 import { soundSynth } from '../audio';
+import { haptics } from '../haptics';
 import { Hitbox, Obstacle } from '../types';
 import { spawnImpactBurst, spawnParticle } from './particles';
 import { EngineState } from './state';
@@ -74,6 +75,7 @@ export function shatterShield(s: EngineState, cx: number, cy: number) {
   s.flashAlpha = 0.28;
   s.callbacks.onShieldChange(false);
   soundSynth.playUnlock();
+  haptics.shieldBreak();
 
   for (let p = 0; p < 14; p++) {
     const ang = (Math.PI * 2 * p) / 14;
@@ -101,4 +103,5 @@ export function triggerCollision(s: EngineState) {
   s.flashAlpha = 0.36;
   spawnImpactBurst(s, s.dino.x + 24, s.groundY - s.dino.y - 24);
   soundSynth.playCrash();
+  haptics.crash();
 }

@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react';
 import {
-  Volume2,
-  VolumeX,
   Play,
   ShoppingBag,
   Award,
@@ -11,15 +9,19 @@ import {
   User,
   Calendar,
   Download,
+  Settings,
   SlidersHorizontal,
 } from 'lucide-react';
+import { getCurrentStreak, getNextStreak } from '../game/daily';
 import { getTranslations } from '../game/i18n';
 import { computeModifierBonusPct } from '../game/modifiers';
 import { getRecord } from '../game/progress';
+import { getStars, STAR_GOALS } from '../game/stars';
 import { GameMode, SavedProgress, WorldConfig, WorldId } from '../game/types';
 import { WORLDS } from '../game/worlds';
 import { runAppAction, useAppAction } from '../pwa';
 import { CoinIcon } from './CustomizeModal';
+import { Stars } from './Stars';
 import { TitleLockup, WorldEmblem } from './WorldEmblem';
 
 interface LobbyOverlayProps {
@@ -35,7 +37,7 @@ interface LobbyOverlayProps {
   onOpenCustomize: () => void;
   onOpenQuests: () => void;
   onOpenProfile: () => void;
-  onToggleMute: () => void;
+  onOpenSettings: () => void;
   onToggleLanguage: () => void;
 }
 
@@ -52,7 +54,7 @@ export function LobbyOverlay({
   onOpenCustomize,
   onOpenQuests,
   onOpenProfile,
-  onToggleMute,
+  onOpenSettings,
   onToggleLanguage,
 }: LobbyOverlayProps) {
   const {
@@ -65,7 +67,8 @@ export function LobbyOverlay({
     coins,
     shieldCharges,
     headStartCharges,
-    muted,
+    dailyStreak,
+    worldStars,
   } = progress;
   const p = selectedWorld.palette;
   const t = getTranslations(language);
@@ -92,6 +95,23 @@ export function LobbyOverlay({
       : selectedMode === 'daily'
       ? `${t.lobby.dailyTitle} · ${dailyWorldText.name}`
       : activeWorldText.name;
+
+  // Under the summary of the mode: what there is to win now
+  const nextStreak = getNextStreak(dailyStreak);
+  const nextStarIndex = getStars(worldStars, selectedWorld.id).indexOf(false);
+  const goalLine =
+    selectedMode === 'daily'
+      ? [
+          t.lobby.streak(getCurrentStreak(dailyStreak)),
+          nextStreak && t.lobby.streakToday(nextStreak.reward),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : selectedMode === 'world'
+        ? nextStarIndex === -1
+          ? t.lobby.allStars
+          : `${t.lobby.nextStar} : ${t.stars.goal(STAR_GOALS[selectedWorld.id][nextStarIndex])}`
+        : null;
 
   return (
     <div className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 sm:p-6 overflow-y-auto pointer-events-none">
@@ -167,8 +187,8 @@ export function LobbyOverlay({
             </button>
             <button
               type="button"
-              onClick={onToggleMute}
-              aria-label={muted ? t.lobby.unmuteAria : t.lobby.muteAria}
+              onClick={onOpenSettings}
+              aria-label={t.lobby.settings}
               className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] px-2 rounded-lg border active:scale-95 cursor-pointer"
               style={{
                 backgroundColor: p.uiSurface,
@@ -176,7 +196,7 @@ export function LobbyOverlay({
                 color: p.uiText,
               }}
             >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -263,8 +283,8 @@ export function LobbyOverlay({
 
           <button
             type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? t.lobby.unmuteAria : t.lobby.muteAria}
+            onClick={onOpenSettings}
+            aria-label={t.lobby.settings}
             className="hidden sm:inline-flex items-center gap-2 min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium border transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
             style={{
               backgroundColor: p.uiSurface,
@@ -272,8 +292,8 @@ export function LobbyOverlay({
               color: p.uiText,
             }}
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span className="hidden lg:inline">{muted ? t.lobby.muted : t.lobby.soundOn}</span>
+            <Settings className="w-4 h-4" style={{ color: p.uiAccent }} />
+            <span className="hidden lg:inline">{t.lobby.settings}</span>
           </button>
         </div>
       </div>
@@ -296,7 +316,7 @@ export function LobbyOverlay({
       <div className="flex-[0.55] min-h-[18px] sm:min-h-[32px]" aria-hidden="true" />
 
       {/* Race Choices: Mode Switch & World Cards */}
-      <div className="flex flex-col items-center max-w-5xl w-full mx-auto shrink-0">
+      <div className="flex flex-col items-center max-w-5xl xl:max-w-6xl w-full mx-auto shrink-0">
         {/* Mode Switch: Single Biome vs Tour du Monde Relay vs Daily Challenge */}
         <div
           className="inline-flex flex-wrap justify-center items-center gap-1 p-1 rounded-lg border pointer-events-auto max-w-full"
@@ -351,13 +371,13 @@ export function LobbyOverlay({
           </button>
         </div>
 
-        {/* World Selector: Snap-scroll strip on mobile so Start CTA stays above the fold; Grid on sm+ */}
+        {/* World Selector: Snap-scroll strip so Start CTA stays above the fold; one row of cards on wide screens */}
         <div
           className="mt-3 sm:mt-3.5 w-full pointer-events-auto"
           role="radiogroup"
           aria-label={t.lobby.selectBiomeAria}
         >
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pt-1.5 pb-2 px-1 -mx-1 sm:pt-0 sm:pb-0 sm:px-0 sm:mx-0 sm:grid sm:grid-cols-3 lg:grid-cols-6 sm:gap-3 sm:overflow-visible">
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pt-1.5 pb-2 px-1 -mx-1 xl:pt-0 xl:pb-0 xl:px-0 xl:mx-0 xl:grid xl:grid-cols-7 xl:overflow-visible">
             {WORLDS.map((world, idx) => {
               const isSelected =
                 selectedMode === 'world'
@@ -367,6 +387,7 @@ export function LobbyOverlay({
                   : idx === 0;
               const best = getRecord({ ...progress, selectedWorld: world.id }, 'world').best;
               const wt = t.worlds[world.id];
+              const stars = getStars(worldStars, world.id);
               const cardBorderColor =
                 selectedMode === 'relay'
                   ? p.uiAccent
@@ -384,7 +405,7 @@ export function LobbyOverlay({
                   role="radio"
                   aria-checked={isSelected}
                   onClick={() => onSelectWorld(world.id)}
-                  className="group text-left rounded-xl p-2.5 sm:p-3 lg:p-2.5 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[172px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
+                  className="group text-left rounded-xl p-2.5 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[164px] shrink-0 snap-start xl:w-auto xl:min-w-0 xl:max-w-none"
                   style={{
                     backgroundColor: p.uiSurface,
                     borderColor: cardBorderColor,
@@ -414,16 +435,22 @@ export function LobbyOverlay({
 
                   <div className="mt-2">
                     <div
-                      className="text-[13px] sm:text-sm lg:text-xs font-semibold leading-tight truncate"
+                      className="text-[13px] xl:text-xs font-semibold leading-tight truncate"
                       style={{ color: p.uiText }}
                     >
                       {wt.name}
                     </div>
                     <div
-                      className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs leading-snug truncate"
+                      className="mt-0.5 sm:mt-1 flex items-center justify-between gap-1.5 text-[11px] leading-snug"
                       style={{ color: p.uiMuted }}
                     >
-                      {wt.trait}
+                      <span className="truncate">{wt.trait}</span>
+                      <Stars
+                        stars={stars}
+                        world={selectedWorld}
+                        label={t.stars.count(stars.filter(Boolean).length, 3)}
+                        size={11}
+                      />
                     </div>
                   </div>
                 </button>
@@ -447,6 +474,11 @@ export function LobbyOverlay({
             : selectedMode === 'daily'
             ? t.lobby.dailySummary(dailyWorldText.name, dailyChallenge.dateKey)
             : activeWorldText.hazardSummary}
+          {goalLine && (
+            <span className="block font-semibold" style={{ color: p.uiAccent }}>
+              {goalLine}
+            </span>
+          )}
         </p>
 
         <div className="pointer-events-auto flex items-center justify-center gap-2 w-full max-w-md sm:w-auto">
@@ -459,7 +491,7 @@ export function LobbyOverlay({
               color: p.uiAccentText,
             }}
           >
-            <Play className="w-4 h-4 fill-current" />
+            <Play className="w-4 h-4 fill-current max-[359px]:hidden" />
             <span>{t.lobby.startRun}</span>
           </button>
 
@@ -474,7 +506,7 @@ export function LobbyOverlay({
             }}
           >
             <SlidersHorizontal
-              className="w-3.5 h-3.5 shrink-0"
+              className={`w-3.5 h-3.5 shrink-0 ${modifierBonusPct > 0 ? '' : 'max-[359px]:hidden'}`}
               style={{ color: modifierBonusPct > 0 ? '#F59E0B' : p.uiAccent }}
             />
             <span className={modifierBonusPct > 0 ? 'hidden sm:inline' : ''}>

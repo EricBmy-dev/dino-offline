@@ -20,6 +20,7 @@ import { updateRelay } from './relay';
 import { reportDifficulty, updateScore } from './score';
 import { emitSpecialEventStatus, updateSpecialEvents } from './specialEvents';
 import { createInitialDino, EngineState } from './state';
+import { setTutorialPrompt, updateTutorial, updateTutorialPrompt } from './tutorial';
 
 /** Back to a clean track, for a new run or for the menus. */
 export function resetEntities(
@@ -43,6 +44,9 @@ export function resetEntities(
   s.speed = hasTurbo ? s.world.baseSpeed * 1.5 : s.world.baseSpeed;
   s.peakSpeed = s.speed;
   s.scrollDist = 0;
+  s.scrollOffset = 0;
+  s.tutorial = null;
+  setTutorialPrompt(s, 'none');
   s.distanceScore = 0;
   s.runTimeSec = 0;
   s.lobbyHopTimer = 3.2 + Math.random() * 2.0;
@@ -154,7 +158,8 @@ export function update(s: EngineState, dt: number) {
     return;
   }
 
-  updateRun(s, dt);
+  if (s.tutorial) updateTutorial(s, s.tutorial, dt);
+  else updateRun(s, dt);
 }
 
 function finishRun(s: EngineState) {
@@ -240,6 +245,7 @@ function updateSpeed(s: EngineState, dt: number, nextTier: number): number {
 
 function updateRun(s: EngineState, dt: number) {
   s.runTimeSec += dt;
+  updateTutorialPrompt(s);
 
   if (s.invulnerableTimer > 0) {
     s.invulnerableTimer = Math.max(0, s.invulnerableTimer - dt);

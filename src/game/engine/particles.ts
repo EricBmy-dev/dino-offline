@@ -178,6 +178,20 @@ export function updateAmbientParticles(s: EngineState, dt: number, activeSpeed: 
         'ambient',
         1,
       );
+    } else if (s.world.id === 'sunken-reef') {
+      // Bubbles on their way up
+      s.ambientSpawnTimer = 0.14;
+      spawnParticle(
+        s,
+        Math.random() * (s.width + 200),
+        s.groundY - Math.random() * 60,
+        -activeSpeed * 0.2 - Math.random() * 20,
+        -45 - Math.random() * 60,
+        2.5 + Math.random() * 3.5,
+        2.6,
+        Math.random() > 0.4 ? p.particleColor : p.particleAlt,
+        'ambient',
+      );
     } else {
       s.ambientSpawnTimer = 0.25;
     }

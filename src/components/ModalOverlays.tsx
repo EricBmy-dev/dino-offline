@@ -1,44 +1,48 @@
 import { useState } from 'react';
 import {
   Award,
+  Flame,
   Globe,
   Languages,
-  Music,
   Play,
   RotateCcw,
   Share2,
   ShoppingBag,
+  Star,
+  Target,
   User,
 } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
+import { NextGoal } from '../game/nextGoals';
+import { RunOutcome } from '../game/progress';
 import { computeModifierBonusPct } from '../game/modifiers';
 import { buildShareText, getGameUrl, shareScore, ShareResult } from '../game/share';
-import { Language, RunStats, WorldConfig } from '../game/types';
+import { Language, RunStats, SavedProgress, WorldConfig } from '../game/types';
 import { CoinIcon } from './CustomizeModal';
+import { SettingsControls, SettingsPatch } from './SettingsModal';
 
 interface PauseModalProps {
-  language: Language;
+  progress: SavedProgress;
   world: WorldConfig;
   score: number;
   onResume: () => void;
   onRestart: () => void;
   onReturnLobby: () => void;
   onToggleLanguage: () => void;
-  musicOn: boolean;
-  onToggleMusic: () => void;
+  onChangeSettings: (patch: SettingsPatch, preview?: 'music' | 'effects') => void;
 }
 
 export function PauseModal({
-  language,
+  progress,
   world,
   score,
   onResume,
   onRestart,
   onReturnLobby,
   onToggleLanguage,
-  musicOn,
-  onToggleMusic,
+  onChangeSettings,
 }: PauseModalProps) {
+  const { language } = progress;
   const p = world.palette;
   const t = getTranslations(language);
   const worldName = t.worlds[world.id].name;
@@ -92,30 +96,7 @@ export function PauseModal({
             <span>{t.pause.restart}</span>
           </button>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={musicOn}
-            onClick={onToggleMusic}
-            className="w-full min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border font-medium text-sm transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
-            style={{
-              borderColor: p.uiSurfaceBorder,
-              color: p.uiText,
-            }}
-          >
-            <Music className="w-4 h-4" style={{ color: musicOn ? p.uiAccent : p.uiMuted }} />
-            <span className="flex-1 text-left">{t.pause.music}</span>
-            <span
-              className="w-9 h-5 rounded-full p-0.5 transition-colors duration-150"
-              style={{ backgroundColor: musicOn ? p.uiAccent : p.uiSurfaceBorder }}
-              aria-hidden="true"
-            >
-              <span
-                className="block w-4 h-4 rounded-full bg-white transition-transform duration-150"
-                style={{ transform: musicOn ? 'translateX(16px)' : 'none' }}
-              />
-            </span>
-          </button>
+          <SettingsControls progress={progress} world={world} onChange={onChangeSettings} />
 
           <div className="flex gap-2.5">
             <button
@@ -184,10 +165,100 @@ function ShareButton({
   );
 }
 
+/** Stars won and daily streak, paid on top of the coins of the run. */
+function RunRewards({
+  outcome,
+  world,
+  language,
+}: {
+  outcome: RunOutcome;
+  world: WorldConfig;
+  language: Language;
+}) {
+  const { starsWon, starCoins, streak } = outcome;
+  if (starsWon.length === 0 && !streak) return null;
+  const p = world.palette;
+  const t = getTranslations(language);
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 text-xs font-semibold" style={{ color: p.uiText }}>
+      {starsWon.length > 0 && (
+        <p className="flex items-center gap-2">
+          <Star className="w-4 h-4 shrink-0" fill="#EAB308" stroke="#EAB308" />
+          <span>{t.gameOver.starsWon(starsWon.length, starCoins)}</span>
+        </p>
+      )}
+      {streak && (
+        <p className="flex items-center gap-2">
+          <Flame className="w-4 h-4 shrink-0" style={{ color: '#F59E0B' }} />
+          <span>{t.gameOver.streakReward(streak.day, streak.reward)}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What is within reach, to give a reason to play again. */
+function NextGoals({
+  goals,
+  world,
+  language,
+}: {
+  goals: NextGoal[];
+  world: WorldConfig;
+  language: Language;
+}) {
+  if (goals.length === 0) return null;
+  const p = world.palette;
+  const t = getTranslations(language);
+  const describe = (goal: NextGoal): string => {
+    switch (goal.kind) {
+      case 'record':
+        return t.gameOver.recordGoal(goal.missing);
+      case 'star':
+        return t.gameOver.starGoal(goal.missing);
+      case 'quest': {
+        const { quest } = goal;
+        const worldName = quest.targetWorldId && t.worlds[quest.targetWorldId].name;
+        return `${t.questDesc(quest, worldName)} (${quest.progress}/${quest.target})`;
+      }
+      case 'achievement':
+        return `${t.achievements[goal.id].description} (${goal.value}/${goal.target})`;
+    }
+  };
+
+  return (
+    <div className="mt-3 text-xs" style={{ color: p.uiText }}>
+      <p className="flex items-center gap-2 font-semibold">
+        <Target className="w-4 h-4 shrink-0" style={{ color: p.uiAccent }} />
+        <span>{t.gameOver.nextGoals}</span>
+      </p>
+      <ul className="mt-1.5 flex flex-col gap-1.5">
+        {goals.map((goal) => (
+          <li key={describe(goal)}>
+            <span>{describe(goal)}</span>
+            <span
+              className="mt-1 block h-1 rounded-full overflow-hidden"
+              style={{ backgroundColor: p.uiSurfaceBorder }}
+              aria-hidden="true"
+            >
+              <span
+                className="block h-full"
+                style={{ width: `${Math.floor(goal.ratio * 100)}%`, backgroundColor: p.uiAccent }}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 interface GameOverModalProps {
   language: Language;
   world: WorldConfig;
   stats: RunStats;
+  outcome: RunOutcome;
+  nextGoals: NextGoal[];
   highScore: number;
   totalCoins: number;
   readyRewards: number;
@@ -202,6 +273,8 @@ export function GameOverModal({
   language,
   world,
   stats,
+  outcome,
+  nextGoals,
   highScore,
   totalCoins,
   readyRewards,
@@ -374,7 +447,10 @@ export function GameOverModal({
           </span>
         </div>
 
-        <div className="mt-5 flex flex-col gap-2.5">
+        <RunRewards outcome={outcome} world={world} language={language} />
+        <NextGoals goals={nextGoals} world={world} language={language} />
+
+        <div className="mt-4 flex flex-col gap-2.5">
           <button
             type="button"
             onClick={onPlayAgain}

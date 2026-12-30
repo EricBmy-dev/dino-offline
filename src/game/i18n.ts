@@ -1,3 +1,4 @@
+import type { StarGoal } from './stars';
 import {
   AchievementId,
   DailyQuestProgress,
@@ -39,9 +40,12 @@ export interface TranslationBundle {
     quests: string;
     shop: string;
     profile: string;
-    muted: string;
-    soundOn: string;
     muteAria: string;
+    settings: string;
+    streak: (days: number) => string;
+    streakToday: (reward: number) => string;
+    nextStar: string;
+    allStars: string;
     unmuteAria: string;
     installApp: string;
     updateApp: string;
@@ -98,6 +102,14 @@ export interface TranslationBundle {
     alphaDefeatedPopup: string;
     modifiersHud: (pct: number) => string;
     hardcoreTag: string;
+    tutorial: {
+      jumpTouch: string;
+      jumpKeys: string;
+      duckTouch: string;
+      duckKeys: string;
+      go: string;
+      skip: string;
+    };
     hazards: Record<HazardAlertKind, string>;
     tiers: Record<number, string>;
   };
@@ -107,7 +119,23 @@ export interface TranslationBundle {
     resume: string;
     restart: string;
     lobby: string;
+  };
+  settings: {
+    title: string;
+    closeAria: string;
+    sound: string;
     music: string;
+    effects: string;
+    vibration: string;
+    replayTutorial: string;
+  };
+  stars: {
+    tab: string;
+    intro: string;
+    won: string;
+    /** Read aloud in place of the icons */
+    count: (won: number, total: number) => string;
+    goal: (goal: StarGoal) => string;
   };
   share: {
     button: string;
@@ -128,6 +156,11 @@ export interface TranslationBundle {
     bossesDefeated: (count: number) => string;
     modifierBonus: (pct: number) => string;
     ghostBeaten: string;
+    starsWon: (count: number, coins: number) => string;
+    streakReward: (day: number, coins: number) => string;
+    nextGoals: string;
+    recordGoal: (missing: number) => string;
+    starGoal: (missing: number) => string;
     relayLabel: string;
     dailyLabel: string;
     earned: (n: number) => string;
@@ -224,6 +257,9 @@ export interface TranslationBundle {
     dailyRecordTitle: string;
     dailyDesc: (dateKey: string, worldName: string) => string;
     runsCount: (n: number) => string;
+    historyTitle: string;
+    historyStreak: (days: number, best: number) => string;
+    historyNone: string;
     bestLabel: string;
     modifiedBest: (score: string) => string;
     ghostSaved: string;
@@ -270,9 +306,12 @@ const FR_BUNDLE: TranslationBundle = {
     quests: 'Quêtes',
     shop: 'Boutique',
     profile: 'Profil',
-    muted: 'Muet',
-    soundOn: 'Son Activé',
     muteAria: 'Couper le son',
+    settings: 'Réglages',
+    streak: (days) => `Série : ${days} ${days > 1 ? 'jours' : 'jour'}`,
+    streakToday: (reward) => `+${reward} pièces aujourd’hui`,
+    nextStar: 'Prochaine étoile',
+    allStars: 'Les 3 étoiles sont gagnées',
     unmuteAria: 'Activer le son',
     installApp: 'Installer',
     updateApp: 'Mettre à jour',
@@ -351,6 +390,14 @@ const FR_BUNDLE: TranslationBundle = {
     alphaDefeatedPopup: 'COFFRE BOSS +15',
     modifiersHud: (pct) => `+${pct}% Pièces`,
     hardcoreTag: 'HARDCORE',
+    tutorial: {
+      jumpTouch: 'Touchez l’écran pour sauter',
+      jumpKeys: 'Appuyez sur Espace pour sauter',
+      duckTouch: 'Maintenez « Baisser » pour passer dessous',
+      duckKeys: 'Maintenez la flèche du bas pour passer dessous',
+      go: 'Bravo ! La course commence',
+      skip: 'Passer',
+    },
     hazards: {
       none: '',
       sandstorm: 'Rafale de Sable',
@@ -360,6 +407,7 @@ const FR_BUNDLE: TranslationBundle = {
       'sakura-wind': 'Tourbillon Sakura',
       meteor: 'Météore Lunaire !',
       log: 'Tronc Dévalant !',
+      puffer: 'Poisson-Globe !',
     },
     tiers: {
       1: 'Échauffement',
@@ -375,7 +423,32 @@ const FR_BUNDLE: TranslationBundle = {
     resume: 'Reprendre',
     restart: 'Recommencer',
     lobby: 'Salon des Mondes',
+  },
+  settings: {
+    title: 'RÉGLAGES',
+    closeAria: 'Fermer les réglages',
+    sound: 'Son',
     music: 'Musique',
+    effects: 'Bruitages',
+    vibration: 'Vibrations',
+    replayTutorial: 'Revoir le tutoriel',
+  },
+  stars: {
+    tab: 'Étoiles',
+    won: 'Gagnée',
+    intro: 'Trois étoiles par monde, à gagner en Biome Libre. Chaque objectif se réussit en une seule course.',
+    count: (won, total) => `${won} étoiles sur ${total}`,
+    goal: ({ kind, target }) =>
+      ({
+        score: `Atteindre ${target} points`,
+        coins: `Ramasser ${target} pièces`,
+        'near-misses': `Frôler ${target} obstacles`,
+        combo: `Enchaîner un combo ×${target}`,
+        obstacles: `Franchir ${target} obstacles`,
+        frenzies: 'Survivre à une frénésie',
+        starfalls: 'Traverser une pluie d’étoiles',
+        bosses: 'Vaincre le Boss Alpha',
+      })[kind],
   },
   share: {
     button: 'Partager',
@@ -403,6 +476,13 @@ const FR_BUNDLE: TranslationBundle = {
       count === 1 ? '1 Boss Alpha vaincu' : `${count} Boss Alpha vaincus`,
     modifierBonus: (pct) => `Défi +${pct}% pièces`,
     ghostBeaten: 'Fantôme battu',
+    starsWon: (count, coins) =>
+      count === 1 ? `Nouvelle étoile : +${coins} pièces` : `${count} nouvelles étoiles : +${coins} pièces`,
+    streakReward: (day, coins) => `Défi du jour, série de ${day} : +${coins} pièces`,
+    nextGoals: 'Prochains objectifs',
+    recordGoal: (missing) => `Plus que ${missing} ${missing > 1 ? 'points' : 'point'} pour votre record`,
+    starGoal: (missing) =>
+      `Plus que ${missing} ${missing > 1 ? 'points' : 'point'} pour une étoile`,
     relayLabel: 'Tour du Monde',
     dailyLabel: 'Défi du Jour',
     earned: (n) => `+${n} Gagnées`,
@@ -503,6 +583,9 @@ const FR_BUNDLE: TranslationBundle = {
     dailyRecordTitle: 'Défi du Jour',
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 course' : `${n} courses`),
+    historyTitle: 'Vos 7 derniers défis du jour',
+    historyStreak: (days, best) => `Série : ${days} · Meilleure : ${best}`,
+    historyNone: 'Pas joué',
     bestLabel: 'Record',
     modifiedBest: (score) => `${score} avec modificateurs`,
     ghostSaved: 'Fantôme enregistré',
@@ -562,6 +645,12 @@ const FR_BUNDLE: TranslationBundle = {
       subtitle: 'Canopée du Crétacé',
       trait: 'Lucioles',
       hazardSummary: 'Plantes Carnivores, Totems & Libellules',
+    },
+    'sunken-reef': {
+      name: 'Récif Englouti',
+      subtitle: 'Sous les Vagues',
+      trait: 'Sauts Flottants',
+      hazardSummary: 'Coraux, Ruines & Méduses',
     },
   },
   skins: {
@@ -807,9 +896,12 @@ const EN_BUNDLE: TranslationBundle = {
     quests: 'Quests',
     shop: 'Shop',
     profile: 'Profile',
-    muted: 'Muted',
-    soundOn: 'Sound On',
     muteAria: 'Mute sound',
+    settings: 'Settings',
+    streak: (days) => `Streak: ${days} ${days === 1 ? 'day' : 'days'}`,
+    streakToday: (reward) => `+${reward} coins today`,
+    nextStar: 'Next star',
+    allStars: 'All 3 stars won',
     unmuteAria: 'Unmute sound',
     installApp: 'Install',
     updateApp: 'Update',
@@ -888,6 +980,14 @@ const EN_BUNDLE: TranslationBundle = {
     alphaDefeatedPopup: 'BOSS CHEST +15',
     modifiersHud: (pct) => `+${pct}% Coins`,
     hardcoreTag: 'HARDCORE',
+    tutorial: {
+      jumpTouch: 'Tap the screen to jump',
+      jumpKeys: 'Press Space to jump',
+      duckTouch: 'Hold “Duck” to slide under',
+      duckKeys: 'Hold the down arrow to slide under',
+      go: 'Well done! The run starts now',
+      skip: 'Skip',
+    },
     hazards: {
       none: '',
       sandstorm: 'Sandstorm Gust',
@@ -897,6 +997,7 @@ const EN_BUNDLE: TranslationBundle = {
       'sakura-wind': 'Sakura Swirl',
       meteor: 'Lunar Meteor!',
       log: 'Rolling Log!',
+      puffer: 'Puffer Fish!',
     },
     tiers: {
       1: 'Warm-Up',
@@ -912,7 +1013,32 @@ const EN_BUNDLE: TranslationBundle = {
     resume: 'Resume',
     restart: 'Restart Run',
     lobby: 'World Lobby',
+  },
+  settings: {
+    title: 'SETTINGS',
+    closeAria: 'Close settings',
+    sound: 'Sound',
     music: 'Music',
+    effects: 'Effects',
+    vibration: 'Vibration',
+    replayTutorial: 'Replay the tutorial',
+  },
+  stars: {
+    tab: 'Stars',
+    won: 'Won',
+    intro: 'Three stars per world, to win in Single Biome. Each goal must be reached in a single run.',
+    count: (won, total) => `${won} stars out of ${total}`,
+    goal: ({ kind, target }) =>
+      ({
+        score: `Reach ${target} points`,
+        coins: `Pick up ${target} coins`,
+        'near-misses': `Graze ${target} obstacles`,
+        combo: `Reach a ×${target} combo`,
+        obstacles: `Clear ${target} obstacles`,
+        frenzies: 'Survive a frenzy',
+        starfalls: 'Get through a starfall',
+        bosses: 'Defeat the Alpha Boss',
+      })[kind],
   },
   share: {
     button: 'Share',
@@ -940,6 +1066,12 @@ const EN_BUNDLE: TranslationBundle = {
       count === 1 ? '1 Alpha Boss Defeated' : `${count} Alpha Bosses Defeated`,
     modifierBonus: (pct) => `Challenge +${pct}% coins`,
     ghostBeaten: 'Ghost Beaten',
+    starsWon: (count, coins) =>
+      count === 1 ? `New star: +${coins} coins` : `${count} new stars: +${coins} coins`,
+    streakReward: (day, coins) => `Daily challenge, ${day}-day streak: +${coins} coins`,
+    nextGoals: 'Next goals',
+    recordGoal: (missing) => `Only ${missing} ${missing === 1 ? 'point' : 'points'} from your best`,
+    starGoal: (missing) => `Only ${missing} ${missing === 1 ? 'point' : 'points'} from a star`,
     relayLabel: 'Tour du Monde',
     dailyLabel: 'Daily Run',
     earned: (n) => `+${n} Earned`,
@@ -1038,6 +1170,9 @@ const EN_BUNDLE: TranslationBundle = {
     dailyRecordTitle: 'Daily Run',
     dailyDesc: (dateKey, worldName) => `${dateKey} · ${worldName}`,
     runsCount: (n) => (n === 1 ? '1 run' : `${n} runs`),
+    historyTitle: 'Your last 7 daily challenges',
+    historyStreak: (days, best) => `Streak: ${days} · Best: ${best}`,
+    historyNone: 'Not played',
     bestLabel: 'Best',
     modifiedBest: (score) => `${score} with modifiers`,
     ghostSaved: 'Ghost saved',
@@ -1097,6 +1232,12 @@ const EN_BUNDLE: TranslationBundle = {
       subtitle: 'Cretaceous Canopy',
       trait: 'Drifting Fireflies',
       hazardSummary: 'Snapping Plants, Totems & Dragonflies',
+    },
+    'sunken-reef': {
+      name: 'Sunken Reef',
+      subtitle: 'Below the Waves',
+      trait: 'Floaty Jumps',
+      hazardSummary: 'Corals, Ruins & Jellyfish',
     },
   },
   skins: {

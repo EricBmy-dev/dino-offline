@@ -33,6 +33,7 @@ interface GameHudProps {
   onJumpEnd: () => void;
   onDuckStart: () => void;
   onDuckEnd: () => void;
+  onSkipTutorial: () => void;
 }
 
 type Translations = ReturnType<typeof getTranslations>;
@@ -308,6 +309,45 @@ function ModifierTags({
   );
 }
 
+/** What the tutorial asks for, worded for a touch screen or a keyboard. */
+function TutorialCard({ hud, world, t, onSkip }: HudPartProps & { onSkip: () => void }) {
+  const prompt = useHud(hud, (s) => s.tutorial);
+  if (prompt === 'none') return null;
+  const p = world.palette;
+  const text = t.hud.tutorial;
+  const [touch, keys] =
+    prompt === 'jump'
+      ? [text.jumpTouch, text.jumpKeys]
+      : prompt === 'duck'
+        ? [text.duckTouch, text.duckKeys]
+        : [text.go, text.go];
+
+  return (
+    <div
+      className="absolute left-1/2 top-[20%] -translate-x-1/2 w-max max-w-[92vw] rounded-xl border shadow-xl px-4 py-3 flex items-center gap-3 text-sm sm:text-base font-semibold"
+      style={{ backgroundColor: p.uiSurface, borderColor: p.uiAccent, color: p.uiText }}
+      role="status"
+    >
+      {prompt === 'jump' && <ArrowUp className="w-5 h-5 shrink-0" style={{ color: p.uiAccent }} />}
+      {prompt === 'duck' && (
+        <ArrowDown className="w-5 h-5 shrink-0" style={{ color: p.uiAccent }} />
+      )}
+      <span className="hidden max-sm:inline [@media(pointer:coarse)]:inline">{touch}</span>
+      <span className="max-sm:hidden [@media(pointer:coarse)]:hidden">{keys}</span>
+      {prompt !== 'go' && (
+        <button
+          type="button"
+          onClick={onSkip}
+          className="pointer-events-auto min-h-[40px] px-3 rounded-lg border text-xs font-medium cursor-pointer shrink-0"
+          style={{ borderColor: p.uiSurfaceBorder, color: p.uiMuted }}
+        >
+          {text.skip}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function GameHud({
   hud,
   language,
@@ -322,6 +362,7 @@ export function GameHud({
   onJumpEnd,
   onDuckStart,
   onDuckEnd,
+  onSkipTutorial,
 }: GameHudProps) {
   const p = world.palette;
   const t = getTranslations(language);
@@ -377,6 +418,8 @@ export function GameHud({
           <ModifierTags modifiers={activeModifiers} world={world} t={t} />
         </div>
       </div>
+
+      <TutorialCard hud={hud} world={world} t={t} onSkip={onSkipTutorial} />
 
       {/* Touch Controls for Mobile & Touch Tablets */}
       <div className="hidden max-sm:flex [@media(pointer:coarse)]:flex items-end justify-between gap-4 w-full pointer-events-auto pb-[max(0.5rem,env(safe-area-inset-bottom))]">

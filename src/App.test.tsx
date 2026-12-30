@@ -194,24 +194,64 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: /Tout Réclamer/ })).toBeNull();
   });
 
-  it('turns the music off from the pause menu, and remembers it', async () => {
+  it('sets the music volume from the pause menu, and remembers it', async () => {
     await startApp();
     press('Space');
     press('Escape');
-    const musicSwitch = screen.getByRole('switch', { name: 'Musique' });
-    expect(musicSwitch.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(musicSwitch);
-    expect(musicSwitch.getAttribute('aria-checked')).toBe('false');
-    expect(saved().musicOn).toBe(false);
-    expect(saved().muted).toBe(false);
+    fireEvent.change(screen.getByRole('slider', { name: 'Musique' }), { target: { value: '30' } });
+    expect(saved()).toMatchObject({ musicVolume: 0.3, effectsVolume: 1, muted: false });
   });
 
-  it('turns the sound back on when the music is asked for while muted', async () => {
-    await startApp({ muted: true });
+  it('turns the sound back on when a volume is changed while muted', async () => {
+    await startApp({ muted: true, musicVolume: 0.5 });
+    fireEvent.click(button('Réglages'));
+    fireEvent.change(screen.getByRole('slider', { name: 'Bruitages' }), {
+      target: { value: '80' },
+    });
+    expect(saved()).toMatchObject({ muted: false, effectsVolume: 0.8, musicVolume: 0.5 });
+  });
+
+  it('teaches a new player once, and again on request', async () => {
+    await startApp();
     press('Space');
+    act(() => callbacks.onTutorialChange('jump'));
+    expect(screen.getByRole('status').textContent).toContain('Appuyez sur Espace pour sauter');
+    fireEvent.click(button('Passer'));
+    expect(saved().tutorialDone).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('Bravo');
+
     press('Escape');
-    fireEvent.click(screen.getByRole('switch', { name: 'Musique' }));
-    expect(saved()).toMatchObject({ muted: false, musicOn: true });
+    fireEvent.click(button('Salon des Mondes'));
+    fireEvent.click(button(/Défi du Jour/));
+    fireEvent.click(button('Réglages'));
+    fireEvent.click(button('Revoir le tutoriel'));
+    expect(isPlaying()).toBe(true);
+    expect(saved()).toMatchObject({ tutorialDone: false, selectedMode: 'world' });
+  });
+
+  it('shows what was won and what is close at the end of a run', async () => {
+    await startApp({ highScores: { ...createDefaultProgress().highScores, 'classic-desert': 240 } });
+    act(() => callbacks.onGameOver(makeRunStats({ score: 220, trackCoins: 21 }), []));
+    expect(screen.getByText('Nouvelle étoile : +25 pièces')).toBeTruthy();
+    expect(screen.getByText('Plus que 21 points pour votre record')).toBeTruthy();
+    expect(saved().coins).toBe(25);
+
+    fireEvent.click(button(/Quêtes/));
+    fireEvent.click(button(/Étoiles 1\/21/));
+    expect(screen.getByText('Vaincre le Boss Alpha')).toBeTruthy();
+  });
+
+  it('pays the daily streak once a day and keeps the score in the history', async () => {
+    await startApp({ selectedMode: 'daily' });
+    act(() => callbacks.onGameOver(makeRunStats({ mode: 'daily', score: 90 }), []));
+    expect(screen.getByText('Défi du jour, série de 1 : +5 pièces')).toBeTruthy();
+    act(() => callbacks.onGameOver(makeRunStats({ mode: 'daily', score: 130 }), []));
+    expect(screen.queryByText(/série de/)).toBeNull();
+    expect(saved().coins).toBe(5);
+    expect(saved().dailyHistory).toMatchObject([{ score: 130 }]);
+    fireEvent.click(button('Profil'));
+    fireEvent.click(button('Records'));
+    expect(screen.getByText('Série : 1 · Meilleure : 1')).toBeTruthy();
   });
 
   it('copies the score from the end screen', async () => {
