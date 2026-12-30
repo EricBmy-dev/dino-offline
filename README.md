@@ -1,7 +1,7 @@
 # Dino Offline
 
-Un jeu de course sans fin façon dinosaure de navigateur : 5 mondes, un tour du monde, un défi du
-jour identique pour tous, des quêtes, des succès, une boutique et des modificateurs de course.
+Un jeu de course sans fin façon dinosaure de navigateur : 6 mondes, un tour du monde, un défi du
+jour identique pour tous, des quêtes, des succès, une boutique, de la musique et des modificateurs de course.
 Tout se passe dans le navigateur : pas de serveur, pas de compte, la progression est enregistrée
 sur l'appareil. Après une première visite, le jeu se lance sans connexion.
 
@@ -59,6 +59,12 @@ Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accuei
 
 ## À savoir avant de modifier
 
+- Un nouveau monde se déclare dans `types.ts` (`WorldId`), puis TypeScript indique tout ce qui lui
+  manque : couleurs, textes, musique, emblème. Restent son décor et ses obstacles (`sprites.ts`),
+  et son danger (`engine/hazards.ts`).
+- La musique est jouée note par note par `game/music.ts`, sans fichier audio.
+- Dans le moteur, les hauteurs se mesurent depuis la surface où court le dino. En gravité inversée,
+  seul le dessin sait si c'est le sol ou le plafond (`engine/gravity.ts`).
 - La simulation avance toujours par pas de 1/60 s, et la caméra montre la même distance devant le
   dino sur tous les écrans : la difficulté ne dépend ni de l'appareil ni de son affichage.
 - Dans le moteur, tout hasard qui change le parcours passe par `state.rand(...)`, jamais par

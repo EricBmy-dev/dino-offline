@@ -122,5 +122,18 @@ export function WorldEmblem({ worldId }: { worldId: WorldId }) {
           <rect x="3" y="24" width="30" height="1.5" fill="#94A3B8" />
         </svg>
       );
+    case 'primal-jungle':
+      return (
+        <svg width="36" height="28" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+          <rect width="36" height="28" rx="4" fill="#DDECCB" />
+          <path d="M3 24C7 14 13 14 17 24H3Z" fill="#90B987" />
+          <rect x="21" y="13" width="2.5" height="11" fill="#2F6B3A" />
+          <path d="M22 14L14 9L20 9L22 14Z" fill="#2F6B3A" />
+          <path d="M22 14L30 9L24 9L22 14Z" fill="#2F6B3A" />
+          <path d="M22 14L18 5L22 8L26 5L22 14Z" fill="#3F8A4C" />
+          <circle cx="9" cy="8" r="1.3" fill="#CA8A04" />
+          <rect x="3" y="24" width="30" height="1.5" fill="#2F4A2C" />
+        </svg>
+      );
   }
 }

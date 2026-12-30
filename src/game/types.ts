@@ -47,14 +47,16 @@ export type HazardAlertKind =
   | 'tailwind'
   | 'headwind'
   | 'sakura-wind'
-  | 'meteor';
+  | 'meteor'
+  | 'log';
 
 export type WorldId =
   | 'classic-desert'
   | 'volcanic-cinder'
   | 'arctic-glacier'
   | 'kyoto-dusk'
-  | 'lunar-orbit';
+  | 'lunar-orbit'
+  | 'primal-jungle';
 
 export type ObstacleKind =
   | 'ground-small'
@@ -150,7 +152,7 @@ export interface Obstacle {
 
 export interface WorldHazard {
   id: number;
-  kind: 'magma-plume' | 'lunar-meteor' | 'sakura-swirl';
+  kind: 'magma-plume' | 'lunar-meteor' | 'sakura-swirl' | 'rolling-log';
   x: number;
   y: number;
   vx: number;
@@ -165,10 +167,18 @@ export interface WorldHazard {
   minClearance: number;
 }
 
+export interface GravityPortal {
+  x: number;
+  toCeiling: boolean;
+  crossed: boolean;
+}
+
 export interface GhostSample {
   d: number;
+  /** Height above the surface it runs on */
   y: number;
   duck?: boolean;
+  onCeiling?: boolean;
 }
 
 export interface FloatingCallout {
@@ -191,7 +201,8 @@ export type SkinId =
   | 'cyber-cobalt'
   | 'midnight-plum'
   | 'obsidian-ghost'
-  | 'prismatic-gold';
+  | 'prismatic-gold'
+  | 'moss-hide';
 
 export type HatId =
   | 'none'
@@ -204,7 +215,8 @@ export type HatId =
   | 'headphones'
   | 'crown'
   | 'wizard'
-  | 'halo';
+  | 'halo'
+  | 'explorer';
 
 export type TrailId =
   | 'none'
@@ -212,7 +224,8 @@ export type TrailId =
   | 'frost-crystals'
   | 'sakura-wind'
   | 'gold-glitter'
-  | 'starlight-wake';
+  | 'starlight-wake'
+  | 'firefly-glow';
 
 export interface CoinPickup {
   id: number;
@@ -359,6 +372,7 @@ export interface SavedProgress {
   selectedWorld: WorldId;
   selectedModifiers: RunModifierId[];
   muted: boolean;
+  musicOn: boolean;
   highScores: Record<WorldId, number>;
   relayHighScore: number;
   dailyChallenge: DailyChallengeState;

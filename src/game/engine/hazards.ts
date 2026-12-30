@@ -7,8 +7,12 @@ import {
 } from './collisions';
 import { registerNearMiss } from './combo';
 import { EXIT_DISTANCE, HAZARD_REVEAL_TRAVEL } from './constants';
+import { isOnCeiling, mirrorY } from './gravity';
 import { spawnDustBurst, spawnParticle } from './particles';
 import { EngineState } from './state';
+
+/** The log rolls towards the dino, a little faster than the track */
+export const LOG_SPEED_MULT = 1.08;
 
 export function setHazardAlert(s: EngineState, next: HazardAlertKind) {
   if (s.activeHazardAlert !== next) {
@@ -46,7 +50,6 @@ export function triggerWorldHazard(s: EngineState, effectiveSpeed: number) {
     });
     setHazardAlert(s, 'eruption');
     s.hazardCooldown = (10 + s.rand('hazards') * 5) * cooldownFactor;
-    s.nextObstacleDist = Math.max(s.nextObstacleDist, 230);
   } else if (s.world.id === 'arctic-glacier') {
     const dir: HazardAlertKind = s.rand('hazards') < 0.5 ? 'tailwind' : 'headwind';
     s.weatherAlertTimer = 3.8;
@@ -112,8 +115,63 @@ export function triggerWorldHazard(s: EngineState, effectiveSpeed: number) {
     });
     setHazardAlert(s, 'meteor');
     s.hazardCooldown = (9.5 + s.rand('hazards') * 5) * cooldownFactor;
-    s.nextObstacleDist = Math.max(s.nextObstacleDist, 220);
+  } else if (s.world.id === 'primal-jungle') {
+    s.hazards.push({
+      id: s.hazardIdCounter++,
+      kind: 'rolling-log',
+      x: s.width + 60,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      width: 32,
+      height: 32,
+      timer: 4,
+      maxTimer: 4,
+      warned: true,
+      erupted: true,
+      passed: false,
+      minClearance: 999,
+    });
+    setHazardAlert(s, 'log');
+    s.hazardCooldown = (10 + s.rand('hazards') * 5) * cooldownFactor;
   }
+}
+
+/** These worlds send something to jump over; the others change the weather. */
+function hasGroundHazard(s: EngineState): boolean {
+  return (
+    s.world.id === 'volcanic-cinder' ||
+    s.world.id === 'lunar-orbit' ||
+    s.world.id === 'primal-jungle'
+  );
+}
+
+function isHazardDue(s: EngineState, courseProgress: number): boolean {
+  const hasChaos = s.activeModifiers.includes('chaos-waves');
+  return (
+    s.hazardCooldown <= 0 &&
+    courseProgress >= (hasChaos ? 35 : 60) &&
+    s.headStartTimer <= 0 &&
+    s.specialEventKind !== 'alpha-boss' &&
+    !s.gravityPortal
+  );
+}
+
+/**
+ * Sends a lava plume, a meteor or a log in place of the next obstacle when one is due, so that it
+ * never lands right against another one. Returns the distance to the obstacle after it, or null.
+ */
+export function trySpawnGroundHazard(
+  s: EngineState,
+  courseProgress: number,
+  effectiveSpeed: number,
+): number | null {
+  if (!hasGroundHazard(s) || s.queuedHighFlyer || !isHazardDue(s, courseProgress)) return null;
+  triggerWorldHazard(s, effectiveSpeed);
+  s.lastHazardDist = s.scrollDist;
+  // A meteor lands a little further than where it appears
+  const drift = s.world.id === 'lunar-orbit' ? 150 : 0;
+  return 268 + effectiveSpeed * 0.31 + drift;
 }
 
 /** Weather timer and countdown to the next hazard. */
@@ -123,7 +181,6 @@ export function updateHazardSpawner(
   courseProgress: number,
   effectiveSpeed: number,
 ) {
-  const hasChaos = s.activeModifiers.includes('chaos-waves');
   if (s.weatherAlertTimer > 0) {
     s.weatherAlertTimer = Math.max(0, s.weatherAlertTimer - dt);
     if (s.weatherAlertTimer === 0 && s.hazards.length === 0) {
@@ -132,18 +189,13 @@ export function updateHazardSpawner(
   }
 
   s.hazardCooldown -= dt;
-  if (
-    s.hazardCooldown <= 0 &&
-    courseProgress >= (hasChaos ? 35 : 60) &&
-    s.headStartTimer <= 0 &&
-    s.specialEventKind !== 'alpha-boss' &&
-    s.nextObstacleDist > 120
-  ) {
+  if (!hasGroundHazard(s) && isHazardDue(s, courseProgress) && s.nextObstacleDist > 120) {
     triggerWorldHazard(s, effectiveSpeed);
+    s.lastHazardDist = s.scrollDist;
   }
 }
 
-/** Moves lava plumes, meteors and swirls. Returns false when the run is over. */
+/** Moves lava plumes, meteors, logs and swirls. Returns false when the run is over. */
 export function updateHazards(
   s: EngineState,
   dt: number,
@@ -219,8 +271,10 @@ export function updateHazards(
           registerNearMiss(s);
         }
       }
-    } else if (h.kind === 'lunar-meteor') {
-      if (h.y > 0) {
+    } else if (h.kind === 'lunar-meteor' || h.kind === 'rolling-log') {
+      if (h.kind === 'rolling-log') {
+        h.x -= effectiveSpeed * LOG_SPEED_MULT * dt;
+      } else if (h.y > 0) {
         h.x += h.vx * dt;
         h.y += h.vy * dt;
         if (Math.random() > 0.3) {
@@ -281,7 +335,7 @@ export function updateHazards(
         spawnParticle(
           s,
           h.x,
-          s.groundY - h.y,
+          isOnCeiling(s, h.x) ? mirrorY(s, s.groundY - h.y) : s.groundY - h.y,
           -effectiveSpeed * 0.4,
           (Math.random() - 0.5) * 40,
           4,

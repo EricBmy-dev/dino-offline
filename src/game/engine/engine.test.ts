@@ -156,4 +156,96 @@ describe('DinoEngine', () => {
     play(20, 60);
     expect(onGameOver.mock.calls[0][0].worldsVisited).toEqual(WORLDS.slice(0, 3).map((w) => w.id));
   });
+
+  it('sends the dino to the ceiling and back, with room to land', () => {
+    const { engine, state } = createEngine('world');
+    engine.startNewRun(false, false, ['inverted-gravity']);
+    let onCeiling = false;
+    let landings = 0;
+    let wasGrounded = true;
+    let roomToReact = Infinity;
+    const surfaces: boolean[] = [];
+    play(60, 60, () => {
+      state.invulnerableTimer = 1;
+      if (state.onCeiling !== onCeiling) {
+        onCeiling = state.onCeiling;
+        surfaces.push(onCeiling);
+        wasGrounded = false;
+      }
+      if (!wasGrounded && state.dino.isGrounded) {
+        wasGrounded = true;
+        landings += 1;
+        const ahead = state.obstacles
+          .filter((o) => o.x + o.width > state.dino.x)
+          .map((o) => (o.x - state.dino.x - state.dino.width) / (state.speed * o.speedMult));
+        roomToReact = Math.min(roomToReact, ...ahead);
+      }
+    });
+    expect(surfaces.slice(0, 4)).toEqual([true, false, true, false]);
+    expect(landings).toBeGreaterThanOrEqual(4);
+    expect(roomToReact).toBeGreaterThan(0.4);
+  });
+
+  it('keeps the same daily course with portals when a shield breaks something', () => {
+    const portals = (useShield: boolean) => {
+      const { engine, state } = createEngine('daily');
+      engine.startNewRun(useShield, false, ['inverted-gravity', 'chaos-waves']);
+      const found: number[] = [];
+      play(50, 60, () => {
+        if (!useShield) state.invulnerableTimer = 1;
+        else if (!state.shieldActive) {
+          // As if the player had a new shield each time: obstacles get destroyed on the way
+          state.shieldActive = true;
+          state.invulnerableTimer = 0;
+        }
+        const portal = state.gravityPortal;
+        if (portal && !portal.crossed && portal.x - state.dino.x > LOOKAHEAD) {
+          found.push(Math.round(state.scrollDist / 100));
+        }
+      });
+      engine.stopLoop();
+      return [...new Set(found)];
+    };
+    const course = portals(false);
+    expect(course.length).toBeGreaterThanOrEqual(3);
+    expect(portals(true)).toEqual(course);
+  });
+
+  it('goes back to the floor in the lobby', () => {
+    const { engine, state } = createEngine('world');
+    engine.startNewRun(false, false, ['inverted-gravity']);
+    play(4, 60, () => {
+      state.invulnerableTimer = 1;
+    });
+    expect(state.onCeiling).toBe(true);
+    engine.setGameState('TITLE_MENU');
+    expect(state.onCeiling).toBe(false);
+    expect(state.gravityPortal).toBeNull();
+  });
+
+  it.each(['volcanic-cinder', 'lunar-orbit', 'primal-jungle'] as const)(
+    'never puts a hazard right against an obstacle in %s',
+    (worldId) => {
+      const { engine, state } = createEngine('world');
+      engine.setWorld(WORLD_MAP[worldId], 0);
+      engine.startNewRun();
+      let hazards = 0;
+      let smallestGap = Infinity;
+      const seen = new Set<number>();
+      play(90, 60, () => {
+        state.invulnerableTimer = 1;
+        for (const h of state.hazards) {
+          if (seen.has(h.id) || h.x > state.dino.x + state.dino.width) continue;
+          seen.add(h.id);
+          hazards += 1;
+          for (const o of state.obstacles) {
+            const gap = Math.max(o.x - (h.x + h.width), h.x - (o.x + o.width));
+            smallestGap = Math.min(smallestGap, gap);
+          }
+        }
+      });
+      expect(hazards).toBeGreaterThanOrEqual(3);
+      expect(smallestGap).toBeGreaterThan(150);
+    }
+  );
 });

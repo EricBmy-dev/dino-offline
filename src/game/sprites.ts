@@ -339,6 +339,65 @@ export function drawWorldSkyAndParallax(
       ctx.closePath();
       ctx.fill();
     }
+  } else if (world.id === 'primal-jungle') {
+    // Sun through the mist
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+    ctx.beginPath();
+    ctx.arc(width * 0.7, groundY * 0.4, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.4)';
+    ctx.beginPath();
+    ctx.arc(width * 0.7, groundY * 0.4, 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rounded canopy in the distance
+    ctx.fillStyle = p.parallaxFar;
+    const farSpan = 150;
+    const offFar = (scrollDist * 0.07) % farSpan;
+    ctx.fillRect(0, groundY - 58, width, 58);
+    for (let x = -farSpan; x < width + farSpan; x += farSpan) {
+      const cx = x - offFar;
+      ctx.beginPath();
+      ctx.arc(cx + 40, groundY - 58, 44, 0, Math.PI * 2);
+      ctx.arc(cx + 110, groundY - 52, 56, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Tall palms swaying in front of it
+    const midSpan = 340;
+    const offMid = (scrollDist * 0.16) % midSpan;
+    for (let x = -midSpan; x < width + midSpan; x += midSpan) {
+      drawPalm(ctx, x - offMid + 60, groundY, 128, p.parallaxMid, timeSec);
+      drawPalm(ctx, x - offMid + 225, groundY, 92, p.parallaxMid, timeSec + 2);
+    }
+  }
+}
+
+function drawPalm(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  groundY: number,
+  height: number,
+  color: string,
+  timeSec: number
+) {
+  const topX = x + 12 + Math.sin(timeSec * 0.8) * 2;
+  const topY = groundY - height;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - 5, groundY);
+  ctx.quadraticCurveTo(x - 2, groundY - height * 0.5, topX - 3, topY);
+  ctx.lineTo(topX + 3, topY);
+  ctx.quadraticCurveTo(x + 6, groundY - height * 0.5, x + 6, groundY);
+  ctx.closePath();
+  ctx.fill();
+  for (const [dx, dy] of [[-40, 16], [-32, -8], [0, -26], [32, -8], [40, 16]]) {
+    ctx.beginPath();
+    ctx.moveTo(topX, topY + 3);
+    ctx.quadraticCurveTo(topX + dx * 0.5, topY + dy - 14, topX + dx, topY + dy);
+    ctx.quadraticCurveTo(topX + dx * 0.5, topY + dy - 2, topX, topY + 3);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -398,6 +457,13 @@ export function drawGround(
       ctx.fillRect(gx + 10, groundY + 5, 24, 3);
       ctx.fillStyle = groundDetail;
       ctx.fillRect(gx + 54, groundY + 14, 14, 2);
+    } else if (world.id === 'primal-jungle') {
+      // Grass tufts
+      ctx.fillStyle = groundDetail;
+      ctx.fillRect(gx + 12, groundY + 7, 2, 6);
+      ctx.fillRect(gx + 16, groundY + 5, 2, 8);
+      ctx.fillRect(gx + 20, groundY + 8, 2, 5);
+      ctx.fillRect(gx + 58, groundY + 15, 13, 2);
     } else {
       ctx.fillStyle = groundDetail;
       ctx.fillRect(gx + 14, groundY + 8, 8, 2);
@@ -700,6 +766,18 @@ function drawDinoHat(
       ctx.stroke();
       break;
     }
+    case 'explorer': {
+      ctx.fillStyle = colors.primary;
+      ctx.beginPath();
+      ctx.arc(hx + 10, hy + 1, 10, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(hx - 4, hy, 29, 3); // brim
+      ctx.fillStyle = colors.accent;
+      ctx.fillRect(hx, hy - 3, 20, 3);
+      ctx.fillStyle = colors.secondary;
+      ctx.fillRect(hx + 8.5, hy - 11, 3, 3);
+      break;
+    }
     default:
       break;
   }
@@ -803,6 +881,18 @@ function drawDinoWorldFlair(
       ctx.stroke();
       ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
       ctx.fillRect(headX - 1, y - 2, 26, 20);
+    }
+  } else if (world.id === 'primal-jungle') {
+    // Leaves along the spine
+    ctx.fillStyle = '#65A30D';
+    const sway = runFrame === 0 ? 0 : 1;
+    if (isDucking) {
+      ctx.fillRect(headX - 22, y + 1 - sway, 7, 3);
+      ctx.fillRect(headX - 12, y + sway, 7, 4);
+    } else {
+      ctx.fillRect(headX + 9, y + 11 - sway, 6, 4);
+      ctx.fillRect(headX + 3, y + 18 + sway, 6, 4);
+      ctx.fillRect(headX - 1, y + 25 - sway, 6, 4);
     }
   }
 }
@@ -923,6 +1013,29 @@ export function drawObstacle(
       }
       ctx.closePath();
       ctx.fill();
+    } else if (world.id === 'primal-jungle') {
+      // Giant prehistoric dragonfly
+      ctx.fillStyle = flyerPrimary;
+      ctx.fillRect(x + 2, y + 11, 9, 9); // head
+      ctx.fillRect(x + 10, y + 12, 13, 7); // thorax
+      ctx.fillRect(x + 23, y + 14, 23, 3); // tail
+      ctx.fillStyle = '#F43F5E';
+      ctx.fillRect(x + 3, y + 13, 3, 3);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = flyerAccent;
+      ctx.beginPath();
+      const wingTip = flapUp ? y - 4 : y + 33;
+      ctx.moveTo(x + 11, y + 15);
+      ctx.lineTo(x + 6, wingTip);
+      ctx.lineTo(x + 17, wingTip);
+      ctx.lineTo(x + 17, y + 15);
+      ctx.lineTo(x + 28, wingTip + (flapUp ? 3 : -3));
+      ctx.lineTo(x + 36, wingTip + (flapUp ? 6 : -6));
+      ctx.lineTo(x + 22, y + 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     } else {
       // Lunar UFO Saucer
       const hover = Math.sin(timeSec * 8 + obs.id) * 2;
@@ -1057,6 +1170,47 @@ export function drawObstacle(
         ctx.fillRect(cx + cw * 0.45 - 1, baseY - ch + 4, 2, ch * 0.6);
       }
     }
+  } else if (world.id === 'primal-jungle') {
+    if (obs.kind === 'ground-tall') {
+      // Mossy stone totem
+      const top = baseY - obs.height;
+      ctx.fillStyle = '#57534E';
+      ctx.fillRect(baseX + 3, top + 6, obs.width - 6, obs.height - 6);
+      ctx.fillRect(baseX, baseY - 9, obs.width, 9);
+      ctx.fillStyle = primary;
+      ctx.fillRect(baseX + 1, top, obs.width - 2, 7);
+      ctx.fillRect(baseX + 5, top + 7, 4, 6);
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(baseX + 8, top + 18, 5, 4);
+      ctx.fillRect(baseX + obs.width - 13, top + 18, 5, 4);
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(baseX + 8, top + 29, obs.width - 16, 4);
+    } else {
+      // Snapping plants
+      const plants = obs.kind === 'ground-cluster' ? 3 : obs.variant === 1 ? 2 : 1;
+      const pw = obs.width / plants;
+      for (let i = 0; i < plants; i++) {
+        const cx = baseX + (i + 0.5) * pw;
+        const h = obs.height - (i % 2 === 1 ? 8 : 0);
+        const r = Math.min(10, pw * 0.42);
+        const mouthY = baseY - h + r;
+        const open = 0.35 + Math.sin(timeSec * 5 + obs.id + i) * 0.15;
+        ctx.fillStyle = primary;
+        ctx.fillRect(cx - 2, mouthY, 4, h - r);
+        ctx.fillRect(cx - 9, baseY - 5, 8, 4);
+        ctx.fillRect(cx + 1, baseY - 8, 8, 4);
+        // Head turned towards the dino
+        ctx.fillStyle = secondary;
+        ctx.beginPath();
+        ctx.arc(cx, mouthY, r, Math.PI + open, Math.PI - open);
+        ctx.lineTo(cx, mouthY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FEF3C7';
+        ctx.fillRect(cx - r * 0.7, mouthY - r * 0.55, 3, 3);
+        ctx.fillRect(cx - r * 0.7, mouthY + r * 0.25, 3, 3);
+      }
+    }
   }
 }
 
@@ -1085,10 +1239,15 @@ function drawPixelCactus(
   ctx.fillRect(trunkX + trunkW - 1, rightArmY + Math.floor(h * 0.26), armW + 3, 4);
 }
 
-export function drawParticles(ctx: CanvasRenderingContext2D, particles: Particle[]) {
+/** Ambient particles are the weather: they ignore which way gravity goes. */
+export function drawParticles(
+  ctx: CanvasRenderingContext2D,
+  particles: Particle[],
+  layer: 'ambient' | 'track'
+) {
   for (let i = 0; i < particles.length; i++) {
     const pt = particles[i];
-    if (!pt.active) continue;
+    if (!pt.active || (pt.kind === 'ambient') !== (layer === 'ambient')) continue;
     ctx.save();
     ctx.globalAlpha = Math.max(0, pt.alpha);
     ctx.translate(pt.x, pt.y);
@@ -1097,6 +1256,46 @@ export function drawParticles(ctx: CanvasRenderingContext2D, particles: Particle
     ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size * (pt.kind === 'ambient' ? 0.75 : 1));
     ctx.restore();
   }
+}
+
+/** A curtain of light across the track, with chevrons showing which way the dino will fall. */
+export function drawGravityPortal(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  toCeiling: boolean,
+  ceilingY: number,
+  groundY: number,
+  timeSec: number
+) {
+  const height = groundY - ceilingY;
+  const dir = toCeiling ? -1 : 1;
+  ctx.save();
+  const glow = ctx.createLinearGradient(x - 26, 0, x + 26, 0);
+  glow.addColorStop(0, 'rgba(14, 165, 233, 0)');
+  glow.addColorStop(0.5, 'rgba(14, 165, 233, 0.42)');
+  glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 26, ceilingY, 52, height);
+  ctx.fillStyle = '#0EA5E9';
+  ctx.fillRect(x - 1.5, ceilingY, 3, height);
+  ctx.fillRect(x - 14, ceilingY, 28, 5);
+  ctx.fillRect(x - 14, groundY - 5, 28, 5);
+
+  ctx.strokeStyle = '#0284C7';
+  ctx.lineWidth = 4;
+  const step = height / 5;
+  const slide = (timeSec * 90) % step;
+  for (let i = 0; i < 5; i++) {
+    const along = i * step + slide;
+    const cy = toCeiling ? groundY - along : ceilingY + along;
+    ctx.globalAlpha = Math.sin((along / height) * Math.PI);
+    ctx.beginPath();
+    ctx.moveTo(x - 11, cy - dir * 7);
+    ctx.lineTo(x, cy + dir * 4);
+    ctx.lineTo(x + 11, cy - dir * 7);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function drawGhostDino(
@@ -1231,6 +1430,25 @@ export function drawWorldHazard(
     ctx.beginPath();
     ctx.arc(cx - 3, cy + 2, hazard.width * 0.18, 0, Math.PI * 2);
     ctx.fill();
+  } else if (hazard.kind === 'rolling-log') {
+    const r = hazard.height / 2;
+    ctx.translate(hazard.x + hazard.width / 2, groundY - r);
+    ctx.rotate(-(timeSec * 13) % (Math.PI * 2));
+    ctx.fillStyle = '#6B3F1D';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#D6A05F';
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8B5A2B';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 8, 0, Math.PI * 1.6);
+    ctx.stroke();
+    ctx.fillStyle = '#65A30D';
+    ctx.fillRect(r - 5, -4, 6, 8);
   } else if (hazard.kind === 'sakura-swirl') {
     const cx = hazard.x;
     const cy = groundY - hazard.y;

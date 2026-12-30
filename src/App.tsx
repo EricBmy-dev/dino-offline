@@ -44,6 +44,7 @@ import {
 } from './game/types';
 import { WORLD_MAP, WORLDS } from './game/worlds';
 import { useKeyboardControls } from './hooks/useKeyboardControls';
+import { useMusic } from './hooks/useMusic';
 import { useProgress } from './hooks/useProgress';
 
 type ModalName = 'customize' | 'quests' | 'profile' | 'modifiers';
@@ -119,7 +120,9 @@ export default function App() {
   // The world of the current run: it changes on the way in relay mode
   const [activeWorld, setActiveWorld] = useState(() => getStartWorld(progress));
 
-  const { language, muted, selectedMode, selectedModifiers, dailyChallenge } = progress;
+  const { language, muted, musicOn, selectedMode, selectedModifiers, dailyChallenge } = progress;
+
+  useMusic(hud, activeWorld.id, gameState === 'PLAYING' && musicOn && !muted);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -254,6 +257,13 @@ export default function App() {
     apply({ muted: !muted });
   };
 
+  const toggleMusic = () => {
+    // Asking for music while everything is silent means asking for sound too
+    const next = muted || !musicOn;
+    if (next) soundSynth.setMuted(false);
+    apply(next ? { musicOn: true, muted: false } : { musicOn: false });
+  };
+
   const toggleLanguage = () => apply({ language: language === 'fr' ? 'en' : 'fr' });
 
   const toggleModifier = (id: RunModifierId) =>
@@ -270,7 +280,7 @@ export default function App() {
   };
 
   const resetProgress = () => {
-    replace({ ...createDefaultProgress(), language, muted });
+    replace({ ...createDefaultProgress(), language, muted, musicOn });
     returnToLobby();
   };
 
@@ -376,6 +386,8 @@ export default function App() {
           onRestart={startRun}
           onReturnLobby={returnToLobby}
           onToggleLanguage={toggleLanguage}
+          musicOn={musicOn && !muted}
+          onToggleMusic={toggleMusic}
         />
       )}
 

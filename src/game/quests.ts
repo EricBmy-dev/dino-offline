@@ -57,8 +57,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'all-worlds',
     title: 'Biome Explorer',
-    description: 'Complete at least one run in all 5 worlds',
-    target: 5,
+    description: 'Complete at least one run in every world',
+    target: WORLDS.length,
     reward: 40,
     getValue: (stats) => stats.worldsPlayed.length,
   },
@@ -210,6 +210,7 @@ export function createDefaultWorldRuns(): Record<WorldId, number> {
     'arctic-glacier': 0,
     'kyoto-dusk': 0,
     'lunar-orbit': 0,
+    'primal-jungle': 0,
   };
 }
 

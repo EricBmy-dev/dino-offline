@@ -1,4 +1,5 @@
 import { soundSynth } from '../audio';
+import { isOnCeiling } from './gravity';
 import { spawnParticle } from './particles';
 import { EngineState } from './state';
 
@@ -16,7 +17,7 @@ export function updateCoins(s: EngineState, dt: number, effectiveSpeed: number) 
   for (let i = s.coins.length - 1; i >= 0; i--) {
     const coin = s.coins[i];
     coin.x -= effectiveSpeed * dt;
-    if (!coin.collected) {
+    if (!coin.collected && isOnCeiling(s, coin.x) === s.onCeiling) {
       let coinY = s.groundY - coin.y;
       if (magnetRadius > 0) {
         const mdx = dinoCenterX - coin.x;

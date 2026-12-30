@@ -1,6 +1,18 @@
-import { RotateCcw, Globe, Play, ShoppingBag, Award, Languages, User } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Award,
+  Globe,
+  Languages,
+  Music,
+  Play,
+  RotateCcw,
+  Share2,
+  ShoppingBag,
+  User,
+} from 'lucide-react';
 import { getTranslations } from '../game/i18n';
 import { computeModifierBonusPct } from '../game/modifiers';
+import { buildShareText, getGameUrl, shareScore, ShareResult } from '../game/share';
 import { Language, RunStats, WorldConfig } from '../game/types';
 import { CoinIcon } from './CustomizeModal';
 
@@ -12,6 +24,8 @@ interface PauseModalProps {
   onRestart: () => void;
   onReturnLobby: () => void;
   onToggleLanguage: () => void;
+  musicOn: boolean;
+  onToggleMusic: () => void;
 }
 
 export function PauseModal({
@@ -22,6 +36,8 @@ export function PauseModal({
   onRestart,
   onReturnLobby,
   onToggleLanguage,
+  musicOn,
+  onToggleMusic,
 }: PauseModalProps) {
   const p = world.palette;
   const t = getTranslations(language);
@@ -76,6 +92,31 @@ export function PauseModal({
             <span>{t.pause.restart}</span>
           </button>
 
+          <button
+            type="button"
+            role="switch"
+            aria-checked={musicOn}
+            onClick={onToggleMusic}
+            className="w-full min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border font-medium text-sm transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
+            style={{
+              borderColor: p.uiSurfaceBorder,
+              color: p.uiText,
+            }}
+          >
+            <Music className="w-4 h-4" style={{ color: musicOn ? p.uiAccent : p.uiMuted }} />
+            <span className="flex-1 text-left">{t.pause.music}</span>
+            <span
+              className="w-9 h-5 rounded-full p-0.5 transition-colors duration-150"
+              style={{ backgroundColor: musicOn ? p.uiAccent : p.uiSurfaceBorder }}
+              aria-hidden="true"
+            >
+              <span
+                className="block w-4 h-4 rounded-full bg-white transition-transform duration-150"
+                style={{ transform: musicOn ? 'translateX(16px)' : 'none' }}
+              />
+            </span>
+          </button>
+
           <div className="flex gap-2.5">
             <button
               type="button"
@@ -107,6 +148,39 @@ export function PauseModal({
         </div>
       </div>
     </div>
+  );
+}
+
+function ShareButton({
+  language,
+  world,
+  stats,
+}: {
+  language: Language;
+  world: WorldConfig;
+  stats: RunStats;
+}) {
+  const [result, setResult] = useState<ShareResult | null>(null);
+  const p = world.palette;
+  const t = getTranslations(language);
+  const label =
+    result === 'copied' ? t.share.copied : result === 'failed' ? t.share.failed : t.share.button;
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void shareScore(buildShareText(t, stats, world.id), getGameUrl()).then(setResult);
+      }}
+      className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border font-medium text-xs transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
+      style={{
+        borderColor: p.uiSurfaceBorder,
+        color: p.uiText,
+      }}
+    >
+      <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: p.uiAccent }} />
+      <span aria-live="polite">{label}</span>
+    </button>
   );
 }
 
@@ -357,18 +431,22 @@ export function GameOverModal({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onReturnLobby}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border font-medium text-xs transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
-            style={{
-              borderColor: p.uiSurfaceBorder,
-              color: p.uiMuted,
-            }}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>{t.gameOver.lobby}</span>
-          </button>
+          <div className="grid grid-cols-[auto_1fr] sm:grid-cols-2 gap-1.5 sm:gap-2">
+            <ShareButton language={language} world={world} stats={stats} />
+
+            <button
+              type="button"
+              onClick={onReturnLobby}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border font-medium text-xs transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
+              style={{
+                borderColor: p.uiSurfaceBorder,
+                color: p.uiMuted,
+              }}
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.gameOver.lobby}</span>
+            </button>
+          </div>
         </div>
 
         <p className="hidden sm:block mt-3 text-center text-xs" style={{ color: p.uiMuted }}>

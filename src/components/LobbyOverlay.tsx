@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -73,6 +74,13 @@ export function LobbyOverlay({
   const modifierBonusPct = computeModifierBonusPct(selectedModifiers);
   const activeWorldText = t.worlds[selectedWorld.id];
   const dailyWorldText = t.worlds[dailyWorld.id];
+
+  // On phones the worlds scroll sideways: bring the selected one into view
+  const selectedCardRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selectedCardRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [selectedWorld.id, selectedMode]);
+
   const activeTitleText = t.titles[selectedTitle];
   // With modifiers on, the lobby shows the records of runs with modifiers
   const activeBest = getRecord(progress).best;
@@ -349,7 +357,7 @@ export function LobbyOverlay({
           role="radiogroup"
           aria-label={t.lobby.selectBiomeAria}
         >
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pt-1.5 pb-2 px-1 -mx-1 sm:pt-0 sm:pb-0 sm:px-0 sm:mx-0 sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-3 sm:overflow-visible">
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pt-1.5 pb-2 px-1 -mx-1 sm:pt-0 sm:pb-0 sm:px-0 sm:mx-0 sm:grid sm:grid-cols-3 lg:grid-cols-6 sm:gap-3 sm:overflow-visible">
             {WORLDS.map((world, idx) => {
               const isSelected =
                 selectedMode === 'world'
@@ -371,11 +379,12 @@ export function LobbyOverlay({
               return (
                 <button
                   key={world.id}
+                  ref={isSelected ? selectedCardRef : null}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
                   onClick={() => onSelectWorld(world.id)}
-                  className="group text-left rounded-xl p-2.5 sm:p-3 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[172px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
+                  className="group text-left rounded-xl p-2.5 sm:p-3 lg:p-2.5 border transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[44px] w-[44vw] min-w-[144px] max-w-[172px] shrink-0 snap-start sm:w-auto sm:min-w-0 sm:max-w-none"
                   style={{
                     backgroundColor: p.uiSurface,
                     borderColor: cardBorderColor,
@@ -405,7 +414,7 @@ export function LobbyOverlay({
 
                   <div className="mt-2">
                     <div
-                      className="text-[13px] sm:text-sm font-semibold leading-tight truncate"
+                      className="text-[13px] sm:text-sm lg:text-xs font-semibold leading-tight truncate"
                       style={{ color: p.uiText }}
                     >
                       {wt.name}
