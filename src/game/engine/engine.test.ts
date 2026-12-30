@@ -15,6 +15,7 @@ function createEngine(mode: GameMode, screenWidth = 1200) {
   container.append(canvas);
   container.getBoundingClientRect = () => ({ width: screenWidth, height: 720 }) as DOMRect;
   const onGameOver = vi.fn<(stats: RunStats) => void>();
+  const onTutorialEnd = vi.fn();
   const callbacks = {
     onScoreChange: () => {},
     onRunCoinsChange: () => {},
@@ -24,6 +25,8 @@ function createEngine(mode: GameMode, screenWidth = 1200) {
     onHazardChange: () => {},
     onFrenzyChange: () => {},
     onSpecialEventChange: () => {},
+    onTutorialChange: () => {},
+    onTutorialEnd,
     onActiveWorldChange: () => {},
     onGameOver,
   };
@@ -42,7 +45,7 @@ function createEngine(mode: GameMode, screenWidth = 1200) {
   );
   engine.setDailyChallenge(20261229, WORLD_MAP['volcanic-cinder']);
   engine.startLoop();
-  return { engine, state: engine.state, onGameOver };
+  return { engine, state: engine.state, onGameOver, onTutorialEnd };
 }
 
 /** Runs the loop, calling `eachFrame` before every image. */
@@ -223,7 +226,7 @@ describe('DinoEngine', () => {
     expect(state.gravityPortal).toBeNull();
   });
 
-  it.each(['volcanic-cinder', 'lunar-orbit', 'primal-jungle'] as const)(
+  it.each(['volcanic-cinder', 'lunar-orbit', 'primal-jungle', 'sunken-reef'] as const)(
     'never puts a hazard right against an obstacle in %s',
     (worldId) => {
       const { engine, state } = createEngine('world');
@@ -248,4 +251,53 @@ describe('DinoEngine', () => {
       expect(smallestGap).toBeGreaterThan(150);
     }
   );
+
+  it.each(WORLDS.map((world) => world.id))('teaches to jump and duck with single taps in %s', (id) => {
+    const { engine, state, onGameOver, onTutorialEnd } = createEngine('world');
+    engine.setWorld(WORLD_MAP[id], 0);
+    engine.startNewRun(false, false, [], true);
+    const stopped: string[] = [];
+    play(12, 60, () => {
+      if (!state.tutorial?.waiting) {
+        engine.handleJumpUp();
+        if (!state.tutorial) state.invulnerableTimer = 1;
+        return;
+      }
+      stopped.push(state.tutorialPrompt);
+      if (state.tutorialPrompt === 'jump') engine.handleJumpDown();
+      else engine.handleDuckDown();
+    });
+    expect(stopped).toEqual(['jump', 'duck']);
+    expect(onTutorialEnd).toHaveBeenCalledTimes(1);
+    expect(onGameOver).not.toHaveBeenCalled();
+  });
+
+  it('waits for the player, repeats a failed lesson, then starts from zero', () => {
+    const { engine, state, onGameOver } = createEngine('world');
+    engine.startNewRun(false, false, [], true);
+    play(10, 60);
+    expect(state.tutorialPrompt).toBe('jump');
+    const { scrollDist } = state;
+    play(5, 60);
+    expect(state.scrollDist).toBe(scrollDist);
+    engine.handleJumpDown();
+    play(4, 60);
+    expect(state.tutorialPrompt).toBe('duck');
+
+    // Released too early: the dino gets hit, and the same lesson comes back
+    engine.handleJumpUp();
+    engine.handleDuckDown();
+    play(0.1, 60);
+    engine.handleDuckUp();
+    play(5, 60);
+    expect(state.tutorial).toMatchObject({ lesson: 'duck', waiting: true });
+    expect(onGameOver).not.toHaveBeenCalled();
+    expect(state.distanceScore).toBe(0);
+
+    engine.handleDuckDown();
+    play(0.7, 60);
+    expect(state.tutorial).toBeNull();
+    expect(state.runTimeSec).toBeLessThan(0.7);
+    expect(state.scrollDist).toBeLessThan(300);
+  });
 });

@@ -35,6 +35,7 @@ export function render(s: EngineState) {
   const lead = s.scrollSpeed > 0 ? s.simAccumulator : 0;
   const leadDist = s.scrollSpeed * lead;
   const scroll = s.scrollDist + leadDist;
+  const sceneryScroll = scroll + s.scrollOffset;
 
   if (s.shakeTimer > 0) {
     const decay = s.shakeTimer / 0.32;
@@ -48,7 +49,7 @@ export function render(s: EngineState) {
     s.world,
     s.width,
     s.groundY,
-    scroll,
+    sceneryScroll,
     s.nightBlend,
     s.timeSec,
     s.sceneryProps,
@@ -71,7 +72,7 @@ export function render(s: EngineState) {
     s.timeSec,
   );
 
-  drawGround(ctx, s.world, s.width, s.height, s.groundY, scroll, s.nightBlend);
+  drawGround(ctx, s.world, s.width, s.height, s.groundY, sceneryScroll, s.nightBlend);
 
   const pivotY = getCeilingY(s) + s.groundY;
   /** Draws something that stands on the ceiling when `flipped`, on the floor otherwise. */
@@ -96,7 +97,7 @@ export function render(s: EngineState) {
         s.width,
         s.groundY + CEILING_THICKNESS,
         s.groundY,
-        scroll,
+        sceneryScroll,
         s.nightBlend,
       ),
     );
@@ -113,7 +114,7 @@ export function render(s: EngineState) {
   }
 
   // Draw Ghost Runner silhouette behind obstacles and Dino
-  if (s.gameState === 'PLAYING' || s.gameState === 'PAUSED') {
+  if (!s.tutorial && (s.gameState === 'PLAYING' || s.gameState === 'PAUSED')) {
     const ghost = sampleGhost(s, s.runTimeSec + lead);
     if (ghost) {
       const ghostX = s.dino.x + (ghost.d - scroll);

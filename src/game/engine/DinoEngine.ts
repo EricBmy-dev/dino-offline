@@ -16,6 +16,7 @@ import { clearAmbientParticles, initSceneryProps } from './particles';
 import { render } from './render';
 import { resetEntities, update } from './simulation';
 import { EngineLocalizedLabels, EngineState } from './state';
+import { endTutorial, startTutorial } from './tutorial';
 
 /** The game, without the interface: owns the loop and receives the player's actions. */
 export class DinoEngine {
@@ -101,7 +102,13 @@ export class DinoEngine {
     }
   }
 
-  public startNewRun(useShield = false, useHeadStart = false, modifiers: RunModifierId[] = []) {
+  /** The tutorial comes before the run. It is meant for the standard rules, without boosts. */
+  public startNewRun(
+    useShield = false,
+    useHeadStart = false,
+    modifiers: RunModifierId[] = [],
+    withTutorial = false,
+  ) {
     const s = this.state;
     s.prngStates = {
       obstacles: s.dailySeed >>> 0,
@@ -121,7 +128,13 @@ export class DinoEngine {
     if (s.mode !== 'world') {
       s.biomeBannerAlpha = 1.45;
     }
+    if (withTutorial) startTutorial(s);
     s.gameState = 'PLAYING';
+  }
+
+  public skipTutorial() {
+    this.state.obstacles = this.state.obstacles.filter((o) => o !== this.state.tutorial?.obstacle);
+    endTutorial(this.state);
   }
 
   public startLoop() {

@@ -1,5 +1,7 @@
+import { getNextStreak, recordDaily } from './daily';
 import { applyRunToQuestsAndStats, getTodayDateKey } from './quests';
 import { getGhostKey, getRecordKey, withoutDaily } from './records';
+import { winStars } from './stars';
 import { evaluateUnlockedTitles, getDailyChallengeWorld } from './titles';
 import { GameMode, GhostSample, RunStats, SavedProgress, WorldConfig } from './types';
 import { WORLD_MAP, WORLDS } from './worlds';
@@ -50,12 +52,21 @@ export function rollDailyChallenge(progress: SavedProgress): ProgressPatch | nul
   };
 }
 
-/** Everything a finished run changes: records, ghost, coins, quests, achievements, titles. */
+export interface RunOutcome {
+  isNewBest: boolean;
+  /** Day of the streak and its coins, for the first daily challenge of the day */
+  streak: { day: number; reward: number } | null;
+  /** Which stars of the world were won (0 to 2), and their coins */
+  starsWon: number[];
+  starCoins: number;
+}
+
+/** Everything a finished run changes: records, stars, ghost, coins, quests, achievements, titles. */
 export function applyRun(
   saved: SavedProgress,
   stats: RunStats,
   recordedGhost: GhostSample[]
-): { patch: ProgressPatch; isNewBest: boolean } {
+): { patch: ProgressPatch; outcome: RunOutcome } {
   const progress = { ...saved, ...rollDailyChallenge(saved) };
   const modified = stats.modifiers.length > 0;
   const recordKey = getRecordKey(stats.mode, progress.selectedWorld);
@@ -63,7 +74,14 @@ export function applyRun(
   const isNewBest = stats.score > previousBest;
   const best = Math.max(previousBest, stats.score);
 
+  const {
+    stars: worldStars,
+    won: starsWon,
+    coins: starCoins,
+  } = winStars(progress.worldStars, stats, progress.highScores[stats.worldsVisited[0]] ?? 0);
+
   let { highScores, relayHighScore, dailyChallenge, modifiedScores, ghostRuns } = progress;
+  let { dailyStreak, dailyHistory } = progress;
   if (stats.mode === 'daily') {
     dailyChallenge = { ...dailyChallenge, runs: dailyChallenge.runs + 1 };
   }
@@ -80,6 +98,18 @@ export function applyRun(
     ghostRuns = { ...ghostRuns, [getGhostKey(recordKey, modified)]: recordedGhost };
   }
 
+  let streak: RunOutcome['streak'] = null;
+  if (stats.mode === 'daily') {
+    const { dateKey, highScore } = dailyChallenge;
+    dailyHistory = recordDaily(dailyHistory, dateKey, stats.worldsVisited[0], highScore);
+    streak = getNextStreak(dailyStreak, dateKey);
+    if (streak) {
+      const { day } = streak;
+      dailyStreak = { count: day, best: Math.max(dailyStreak.best, day), lastDateKey: dateKey };
+    }
+  }
+  const bonusCoins = starCoins + (streak?.reward ?? 0);
+
   const totalRuns = progress.totalRuns + 1;
   const { unlockedSkins, unlockedHats, unlockedTrails } = progress;
   const { nextDaily, nextLifetime, nextAchievements } = applyRunToQuestsAndStats(
@@ -94,17 +124,23 @@ export function applyRun(
   );
 
   return {
-    isNewBest,
+    outcome: { isNewBest, streak, starsWon, starCoins },
     patch: {
       highScores,
       relayHighScore,
       dailyChallenge,
+      dailyStreak,
+      dailyHistory,
+      worldStars,
       modifiedScores,
       ghostRuns,
       totalRuns,
-      coins: progress.coins + stats.totalCoinsEarned,
+      coins: progress.coins + stats.totalCoinsEarned + bonusCoins,
       dailyState: nextDaily,
-      lifetimeStats: nextLifetime,
+      lifetimeStats: {
+        ...nextLifetime,
+        totalCoinsEarned: nextLifetime.totalCoinsEarned + bonusCoins,
+      },
       achievements: nextAchievements,
       unlockedTitles: evaluateUnlockedTitles(
         progress.unlockedTitles,

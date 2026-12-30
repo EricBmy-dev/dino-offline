@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { DINO_HATS, DINO_SKINS, DINO_TRAILS } from '../game/cosmetics';
+import { getCurrentStreak, getLastWeek } from '../game/daily';
 import { getTranslations } from '../game/i18n';
 import { ACHIEVEMENTS } from '../game/quests';
 import { exportProgressJson, parseImportedProgressJson } from '../game/storage';
@@ -34,6 +35,50 @@ interface ProfileModalProps {
   onImportSave: (imported: SavedProgress) => void;
   onResetProgress: () => void;
   onClose: () => void;
+}
+
+/** The daily challenges of the week: the player against their own days. */
+function DailyHistory({ progress, world }: { progress: SavedProgress; world: WorldConfig }) {
+  const { language, dailyStreak } = progress;
+  const p = world.palette;
+  const t = getTranslations(language);
+  const week = getLastWeek(progress);
+  const best = Math.max(...week.map(({ entry }) => entry?.score ?? 0));
+  const weekday = new Intl.DateTimeFormat(language, { weekday: 'short' });
+
+  return (
+    <section className="rounded-xl border p-4" style={{ borderColor: p.uiSurfaceBorder }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-sm font-semibold">{t.profile.historyTitle}</h3>
+        <p className="text-xs font-mono tabular-nums" style={{ color: p.uiMuted }}>
+          {t.profile.historyStreak(getCurrentStreak(dailyStreak), dailyStreak.best)}
+        </p>
+      </div>
+      <ol className="mt-3 grid grid-cols-7 gap-1 sm:gap-2 text-center">
+        {week.map(({ dateKey, entry }) => {
+          const isBest = best > 0 && entry?.score === best;
+          return (
+            <li
+              key={dateKey}
+              title={entry ? `${dateKey} · ${t.worlds[entry.worldId].name}` : dateKey}
+              className="rounded-lg border py-2 min-w-0"
+              style={{ borderColor: isBest ? p.uiAccent : p.uiSurfaceBorder }}
+            >
+              <div className="text-[10px] sm:text-xs" style={{ color: p.uiMuted }}>
+                {weekday.format(new Date(`${dateKey}T12:00`))}
+              </div>
+              <div
+                className="mt-1 text-xs sm:text-sm font-mono font-bold tabular-nums"
+                style={{ color: isBest ? p.uiAccent : entry ? p.uiText : p.uiMuted }}
+              >
+                {entry ? entry.score : <span aria-label={t.profile.historyNone}>–</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
 }
 
 export function ProfileModal({
@@ -671,6 +716,8 @@ export function ProfileModal({
                   </div>
                 </div>
               </div>
+
+              <DailyHistory progress={progress} world={world} />
 
               {/* Per-World Records */}
               {WORLDS.map((w) => {

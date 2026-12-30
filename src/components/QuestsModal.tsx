@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Award, Check, Target, X } from 'lucide-react';
+import { Award, Check, Star, Target, X } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
 import { ACHIEVEMENTS, getUnlockedCosmeticCount } from '../game/quests';
+import { countStars, getStars, STAR_GOALS, STAR_REWARDS, TOTAL_STARS } from '../game/stars';
 import { AchievementId, SavedProgress, WorldConfig } from '../game/types';
+import { WORLDS } from '../game/worlds';
 import { CoinIcon } from './CustomizeModal';
+import { Stars } from './Stars';
+import { WorldEmblem } from './WorldEmblem';
 
 interface QuestsModalProps {
   progress: SavedProgress;
@@ -32,8 +36,9 @@ export function QuestsModal({
     unlockedHats,
     unlockedTrails,
     achievements,
+    worldStars,
   } = progress;
-  const [tab, setTab] = useState<'daily' | 'achievements'>('daily');
+  const [tab, setTab] = useState<'daily' | 'achievements' | 'stars'>('daily');
   const p = world.palette;
   const t = getTranslations(language);
 
@@ -134,6 +139,20 @@ export function QuestsModal({
               <span className="truncate">
                 {t.quests.tabAchievements}
                 {readyAchCount > 0 ? ` (${readyAchCount})` : ''}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('stars')}
+              className="col-span-2 min-h-[38px] sm:min-h-[36px] px-2.5 sm:px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5"
+              style={{
+                backgroundColor: tab === 'stars' ? p.uiAccent : 'transparent',
+                color: tab === 'stars' ? p.uiAccentText : p.uiMuted,
+              }}
+            >
+              <Star className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {t.stars.tab} {countStars(worldStars)}/{TOTAL_STARS}
               </span>
             </button>
           </div>
@@ -239,6 +258,62 @@ export function QuestsModal({
                 </div>
               );
             })
+          ) : tab === 'stars' ? (
+            <>
+              <p className="text-xs leading-relaxed" style={{ color: p.uiMuted }}>
+                {t.stars.intro}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {WORLDS.map(({ id }) => {
+                  const stars = getStars(worldStars, id);
+                  const won = stars.filter(Boolean).length;
+                  return (
+                    <section
+                      key={id}
+                      className="rounded-xl border p-4"
+                      style={{ borderColor: won === 3 ? p.uiAccent : p.uiSurfaceBorder }}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <WorldEmblem worldId={id} />
+                        <h3 className="flex-1 min-w-0 text-sm font-semibold truncate">
+                          {t.worlds[id].name}
+                        </h3>
+                        <Stars stars={stars} world={world} label={t.stars.count(won, 3)} size={15} />
+                      </div>
+                      <ul className="mt-3 space-y-2 text-xs">
+                        {STAR_GOALS[id].map((goal, index) => (
+                          <li key={index} className="flex items-center gap-2">
+                            {stars[index] ? (
+                              <Check className="w-3.5 h-3.5 shrink-0" style={{ color: p.uiAccent }} />
+                            ) : (
+                              <Star className="w-3.5 h-3.5 shrink-0" style={{ color: p.uiMuted }} />
+                            )}
+                            <span
+                              className="flex-1"
+                              style={{ color: stars[index] ? p.uiMuted : p.uiText }}
+                            >
+                              {t.stars.goal(goal)}
+                            </span>
+                            <span
+                              className="inline-flex items-center gap-1 font-mono tabular-nums shrink-0"
+                              style={{ color: p.uiMuted }}
+                            >
+                              {stars[index] ? (
+                                t.stars.won
+                              ) : (
+                                <>
+                                  <CoinIcon size={12} />+{STAR_REWARDS[index]}
+                                </>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {ACHIEVEMENTS.map((ach) => {

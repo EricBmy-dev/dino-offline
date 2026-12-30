@@ -20,6 +20,7 @@ import {
   SpecialEventKind,
   SpecialEventStatus,
   TrailId,
+  TutorialPrompt,
   WorldConfig,
   WorldHazard,
   WorldId,
@@ -31,6 +32,7 @@ import {
   PARTICLE_POOL_SIZE,
   SPECIAL_EVENT_STEP_SCORE,
 } from './constants';
+import type { TutorialState } from './tutorial';
 
 /** Separate random sequences, so that one never shifts another in the daily challenge. */
 type RandomStream = 'obstacles' | 'hazards' | 'events';
@@ -44,6 +46,8 @@ export interface EngineCallbacks {
   onHazardChange: (alert: HazardAlertKind) => void;
   onFrenzyChange: (phase: FrenzyPhase, timerRatio: number, waveCount: number) => void;
   onSpecialEventChange: (status: SpecialEventStatus) => void;
+  onTutorialChange: (prompt: TutorialPrompt) => void;
+  onTutorialEnd: () => void;
   onActiveWorldChange: (world: WorldConfig) => void;
   onGameOver: (stats: RunStats, recordedGhost: GhostSample[]) => void;
 }
@@ -103,6 +107,7 @@ export class EngineState {
       'kyoto-dusk': 'Crépuscule de Kyoto',
       'lunar-orbit': 'Cratère Lunaire',
       'primal-jungle': 'Jungle Primitive',
+      'sunken-reef': 'Récif Englouti',
     },
     nearMiss: 'FRÔLÉ',
     overtake: 'DÉPASSÉ !',
@@ -130,6 +135,8 @@ export class EngineState {
   public speed = 420;
   public peakSpeed = 420;
   public scrollDist = 0;
+  /** Added to the distance to place the scenery: what was run before the start of the run */
+  public scrollOffset = 0;
   public distanceScore = 0;
   public lastReportedScore = -1;
   public lastMilestoneHundred = 0;
@@ -163,6 +170,9 @@ export class EngineState {
   public shieldActive = false;
   public invulnerableTimer = 0;
   public headStartTimer = 0;
+
+  public tutorial: TutorialState | null = null;
+  public tutorialPrompt: TutorialPrompt = 'none';
 
   // Near-miss & streak combo state
   public nearMissCombo = 0;

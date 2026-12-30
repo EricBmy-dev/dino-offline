@@ -24,6 +24,7 @@ it('shows live values and re-renders only when they visibly change', () => {
         onJumpStart={noop}
         onJumpEnd={noop}
         onDuckStart={noop}
+        onSkipTutorial={() => {}}
         onDuckEnd={noop}
       />
     </Profiler>

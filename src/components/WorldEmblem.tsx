@@ -135,5 +135,17 @@ export function WorldEmblem({ worldId }: { worldId: WorldId }) {
           <rect x="3" y="24" width="30" height="1.5" fill="#2F4A2C" />
         </svg>
       );
+    case 'sunken-reef':
+      return (
+        <svg width="36" height="28" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+          <rect width="36" height="28" rx="4" fill="#0E5F78" />
+          <path d="M19 12a6 6 0 0 1 12 0Z" fill="#D8B4FE" />
+          <path d="M21 13v5M25 13v6M29 13v5" stroke="#F0ABFC" strokeWidth="1.5" />
+          <path d="M10 24V11M10 19H6V14M10 17h4v-4" stroke="#FB7185" strokeWidth="2.5" />
+          <circle cx="16" cy="6" r="1.3" fill="#A5F3FC" />
+          <circle cx="5" cy="8" r="1" fill="#A5F3FC" />
+          <rect x="3" y="24" width="30" height="1.5" fill="#E9D8A6" />
+        </svg>
+      );
   }
 }

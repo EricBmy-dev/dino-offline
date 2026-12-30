@@ -23,8 +23,8 @@ describe('records', () => {
       ghostRuns: { relay: ghost },
     });
     const run = makeRunStats({ mode: 'relay', score: 200 });
-    const { patch, isNewBest } = applyRun(progress, run, [...ghost, { d: 20, y: 0 }]);
-    expect(isNewBest).toBe(false);
+    const { patch, outcome } = applyRun(progress, run, [...ghost, { d: 20, y: 0 }]);
+    expect(outcome.isNewBest).toBe(false);
     expect(getRecord({ ...progress, ...patch })).toEqual({ best: 300, ghost });
   });
 
@@ -34,8 +34,8 @@ describe('records', () => {
       dailyChallenge: { dateKey: '2020-01-01', highScore: 900, runs: 5 },
       ghostRuns: { daily: ghost },
     });
-    const { patch, isNewBest } = applyRun(progress, makeRunStats({ mode: 'daily', score: 40 }), []);
-    expect(isNewBest).toBe(true);
+    const { patch, outcome } = applyRun(progress, makeRunStats({ mode: 'daily', score: 40 }), []);
+    expect(outcome.isNewBest).toBe(true);
     expect(patch.dailyChallenge).toEqual({ dateKey: getTodayDateKey(), highScore: 40, runs: 1 });
     expect(patch.ghostRuns).toEqual({});
   });

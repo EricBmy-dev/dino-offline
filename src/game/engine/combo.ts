@@ -1,4 +1,5 @@
 import { soundSynth } from '../audio';
+import { haptics } from '../haptics';
 import { spawnCallout } from './particles';
 import { EngineState } from './state';
 
@@ -34,6 +35,7 @@ export function registerNearMiss(s: EngineState) {
   const label = `${s.labels.nearMiss} ×${s.nearMissCombo} +${bonusPoints}`;
   spawnCallout(s, label, s.dino.x + 28, s.groundY - s.dino.y - 58, '#FACC15');
   soundSynth.playNearMiss(s.nearMissCombo);
+  haptics.nearMiss();
 
   if (s.nearMissCombo !== s.lastReportedCombo) {
     s.lastReportedCombo = s.nearMissCombo;

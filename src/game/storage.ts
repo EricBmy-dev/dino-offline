@@ -7,6 +7,7 @@ import {
   SKIN_MAP,
   TRAIL_MAP,
 } from './cosmetics';
+import { HISTORY_DAYS } from './daily';
 import { sanitizeModifiers } from './modifiers';
 import {
   createDailyState,
@@ -18,8 +19,11 @@ import {
   getTodayDateKey,
 } from './quests';
 import { withoutDaily } from './records';
+import { getStars, StarMap } from './stars';
 import {
   DailyChallengeState,
+  DailyHistoryEntry,
+  DailyStreak,
   GameMode,
   GhostSample,
   HatId,
@@ -32,7 +36,7 @@ import {
   WorldId,
 } from './types';
 import { evaluateUnlockedTitles, TITLE_MAP } from './titles';
-import { WORLD_MAP } from './worlds';
+import { WORLD_MAP, WORLDS } from './worlds';
 
 export const PROGRESS_STORAGE_KEY = 'dino-offline-progress-v1';
 export const GHOSTS_STORAGE_KEY = 'dino-offline-ghosts-v1';
@@ -49,6 +53,7 @@ const DEFAULT_HIGH_SCORES: Record<WorldId, number> = {
   'kyoto-dusk': 0,
   'lunar-orbit': 0,
   'primal-jungle': 0,
+  'sunken-reef': 0,
 };
 
 export function createDefaultProgress(): SavedProgress {
@@ -60,7 +65,10 @@ export function createDefaultProgress(): SavedProgress {
     selectedWorld: 'classic-desert',
     selectedModifiers: [],
     muted: false,
-    musicOn: true,
+    musicVolume: 1,
+    effectsVolume: 1,
+    vibrationOn: true,
+    tutorialDone: false,
     highScores: { ...DEFAULT_HIGH_SCORES },
     relayHighScore: 0,
     dailyChallenge: {
@@ -68,6 +76,9 @@ export function createDefaultProgress(): SavedProgress {
       highScore: 0,
       runs: 0,
     },
+    dailyStreak: { count: 0, best: 0, lastDateKey: '' },
+    dailyHistory: [],
+    worldStars: {},
     modifiedScores: {},
     ghostRuns: {},
     totalRuns: 0,
@@ -95,6 +106,40 @@ function sanitizeScoreMap(raw: unknown): Partial<Record<string, number>> {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(
     Object.entries(raw).filter(([, score]) => typeof score === 'number' && score >= 0)
+  );
+}
+
+const isCount = (raw: unknown): raw is number => typeof raw === 'number' && raw >= 0;
+const isDateKey = (raw: unknown): raw is string =>
+  typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw);
+
+function sanitizeVolume(raw: unknown, fallback: number): number {
+  return isCount(raw) ? Math.min(1, raw) : fallback;
+}
+
+function sanitizeStreak(raw: Partial<DailyStreak> | undefined): DailyStreak {
+  if (!raw || !isDateKey(raw.lastDateKey) || !isCount(raw.count)) {
+    return { count: 0, best: 0, lastDateKey: '' };
+  }
+  const { count, best, lastDateKey } = raw;
+  return { count, best: Math.max(count, isCount(best) ? best : 0), lastDateKey };
+}
+
+function sanitizeHistory(raw: unknown): DailyHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (entry) =>
+        entry && isDateKey(entry.dateKey) && isCount(entry.score) && Boolean(WORLD_MAP[entry.worldId as WorldId])
+    )
+    .map(({ dateKey, worldId, score }: DailyHistoryEntry) => ({ dateKey, worldId, score }))
+    .slice(0, HISTORY_DAYS);
+}
+
+function sanitizeStars(raw: StarMap | undefined): StarMap {
+  if (!raw || typeof raw !== 'object') return {};
+  return Object.fromEntries(
+    WORLDS.filter(({ id }) => Array.isArray(raw[id])).map(({ id }) => [id, getStars(raw, id)])
   );
 }
 
@@ -377,10 +422,21 @@ export function hydrateProgress(
     selectedWorld: validWorld,
     selectedModifiers: sanitizeModifiers(parsed.selectedModifiers),
     muted: Boolean(parsed.muted),
-    musicOn: parsed.musicOn !== false,
+    // Older saves only had a switch for the music
+    musicVolume: sanitizeVolume(
+      parsed.musicVolume,
+      (parsed as { musicOn?: boolean }).musicOn === false ? 0 : 1
+    ),
+    effectsVolume: sanitizeVolume(parsed.effectsVolume, 1),
+    vibrationOn: parsed.vibrationOn !== false,
+    // Whoever has already played knows how to jump
+    tutorialDone: parsed.tutorialDone ?? totalRuns > 0,
     highScores,
     relayHighScore,
     dailyChallenge,
+    dailyStreak: sanitizeStreak(parsed.dailyStreak),
+    dailyHistory: sanitizeHistory(parsed.dailyHistory),
+    worldStars: sanitizeStars(parsed.worldStars),
     modifiedScores,
     ghostRuns,
     totalRuns,

@@ -1,9 +1,14 @@
 # Dino Offline
 
-Un jeu de course sans fin façon dinosaure de navigateur : 6 mondes, un tour du monde, un défi du
+Un jeu de course sans fin façon dinosaure de navigateur : 7 mondes, un tour du monde, un défi du
 jour identique pour tous, des quêtes, des succès, une boutique, de la musique et des modificateurs de course.
 Tout se passe dans le navigateur : pas de serveur, pas de compte, la progression est enregistrée
 sur l'appareil. Après une première visite, le jeu se lance sans connexion.
+
+- La première course apprend à sauter et à se baisser (à revoir dans Réglages).
+- Chaque monde a trois étoiles à gagner en Biome Libre.
+- Le premier défi du jour rapporte des pièces, et davantage chaque jour de suite.
+- Volumes de la musique et des bruitages, et vibrations (Android) dans Réglages ou en pause.
 
 ## Installer le jeu
 
@@ -51,7 +56,8 @@ Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accuei
   l'ordre des étapes d'une image, `render.ts` le dessin. Chaque règle a son fichier (obstacles,
   dangers, frénésie, boss…).
 - `src/game/` : le reste des règles, en fonctions pures : records et fin de course (`progress.ts`),
-  boutique et récompenses (`shop.ts`), quêtes, titres, sauvegarde, textes FR/EN.
+  étoiles (`stars.ts`), série et historique du défi du jour (`daily.ts`), objectifs de l'écran de fin
+  (`nextGoals.ts`), boutique et récompenses (`shop.ts`), quêtes, titres, sauvegarde, textes FR/EN.
 - `src/hooks/` : la progression du joueur (`useProgress`) et le clavier (`useKeyboardControls`).
 - `pwa/` : le mode hors ligne (`sw.js` est généré au build) ; `src/pwa.ts` gère l'installation et les
   mises à jour.
@@ -60,7 +66,7 @@ Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accuei
 ## À savoir avant de modifier
 
 - Un nouveau monde se déclare dans `types.ts` (`WorldId`), puis TypeScript indique tout ce qui lui
-  manque : couleurs, textes, musique, emblème. Restent son décor et ses obstacles (`sprites.ts`),
+  manque : couleurs, textes, musique, emblème, étoiles. Restent son décor et ses obstacles (`sprites.ts`),
   et son danger (`engine/hazards.ts`).
 - La musique est jouée note par note par `game/music.ts`, sans fichier audio.
 - Dans le moteur, les hauteurs se mesurent depuis la surface où court le dino. En gravité inversée,

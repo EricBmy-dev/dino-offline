@@ -12,6 +12,9 @@ export type RunModifierId =
   | 'chaos-waves'
   | 'hardcore-zero-error';
 
+/** What the tutorial asks for. 'go' announces the start of the real run. */
+export type TutorialPrompt = 'none' | 'jump' | 'duck' | 'go';
+
 export type SpecialEventKind = 'none' | 'starfall' | 'alpha-boss';
 
 export interface SpecialEventStatus {
@@ -48,7 +51,8 @@ export type HazardAlertKind =
   | 'headwind'
   | 'sakura-wind'
   | 'meteor'
-  | 'log';
+  | 'log'
+  | 'puffer';
 
 export type WorldId =
   | 'classic-desert'
@@ -56,7 +60,8 @@ export type WorldId =
   | 'arctic-glacier'
   | 'kyoto-dusk'
   | 'lunar-orbit'
-  | 'primal-jungle';
+  | 'primal-jungle'
+  | 'sunken-reef';
 
 export type ObstacleKind =
   | 'ground-small'
@@ -152,7 +157,7 @@ export interface Obstacle {
 
 export interface WorldHazard {
   id: number;
-  kind: 'magma-plume' | 'lunar-meteor' | 'sakura-swirl' | 'rolling-log';
+  kind: 'magma-plume' | 'lunar-meteor' | 'sakura-swirl' | 'rolling-log' | 'puffer-fish';
   x: number;
   y: number;
   vx: number;
@@ -342,6 +347,20 @@ export interface DailyChallengeState {
   runs: number;
 }
 
+/** Best score of a past daily challenge, without modifiers (0 if only played with some). */
+export interface DailyHistoryEntry {
+  dateKey: string;
+  worldId: WorldId;
+  score: number;
+}
+
+export interface DailyStreak {
+  /** Days in a row with a daily challenge, up to `lastDateKey` */
+  count: number;
+  best: number;
+  lastDateKey: string;
+}
+
 export interface LifetimeStats {
   totalObstaclesCleared: number;
   totalTrackCoins: number;
@@ -372,10 +391,19 @@ export interface SavedProgress {
   selectedWorld: WorldId;
   selectedModifiers: RunModifierId[];
   muted: boolean;
-  musicOn: boolean;
+  /** From 0 to 1. `muted` silences both. */
+  musicVolume: number;
+  effectsVolume: number;
+  vibrationOn: boolean;
+  tutorialDone: boolean;
   highScores: Record<WorldId, number>;
   relayHighScore: number;
   dailyChallenge: DailyChallengeState;
+  dailyStreak: DailyStreak;
+  /** Most recent day first */
+  dailyHistory: DailyHistoryEntry[];
+  /** The three goals of each world, see stars.ts */
+  worldStars: Partial<Record<WorldId, boolean[]>>;
   /** Best scores of runs with modifiers, by record key (see records.ts) */
   modifiedScores: Partial<Record<string, number>>;
   ghostRuns: Partial<Record<string, GhostSample[]>>;
