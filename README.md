@@ -5,10 +5,28 @@ jour identique pour tous, des quêtes, des succès, une boutique, de la musique 
 Tout se passe dans le navigateur : pas de serveur, pas de compte, la progression est enregistrée
 sur l'appareil. Après une première visite, le jeu se lance sans connexion.
 
+**[Jouer](https://ericbmy-dev.github.io/dino-offline/)**
+
+![Courses dans le désert, le volcan, Kyoto, la Lune et le récif](docs/course.gif)
+
 - La première course apprend à sauter et à se baisser (à revoir dans Réglages).
 - Chaque monde a trois étoiles à gagner en Biome Libre.
 - Le premier défi du jour rapporte des pièces, et davantage chaque jour de suite.
 - Volumes de la musique et des bruitages, et vibrations (Android) dans Réglages ou en pause.
+
+## En images
+
+| Accueil | Étoiles à gagner |
+| --- | --- |
+| ![Accueil avec les 7 mondes](docs/accueil.png) | ![Les trois objectifs de chaque monde](docs/etoiles.png) |
+
+Sur téléphone :
+
+<p>
+  <img src="docs/mobile-accueil.png" width="230" alt="Accueil sur téléphone" />
+  <img src="docs/tutoriel.gif" width="230" alt="Tutoriel : sauter puis se baisser" />
+  <img src="docs/mobile-fin.png" width="230" alt="Écran de fin avec les prochains objectifs" />
+</p>
 
 ## Installer le jeu
 
