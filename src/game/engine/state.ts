@@ -13,12 +13,15 @@ import {
   HazardAlertKind,
   Obstacle,
   Particle,
+  PowerUp,
+  PowerUpKind,
   RunModifierId,
   RunStats,
   SceneryProp,
   SkinId,
   SpecialEventKind,
   SpecialEventStatus,
+  TimedPowerUp,
   TrailId,
   TutorialPrompt,
   WorldConfig,
@@ -35,7 +38,7 @@ import {
 import type { TutorialState } from './tutorial';
 
 /** Separate random sequences, so that one never shifts another in the daily challenge. */
-type RandomStream = 'obstacles' | 'hazards' | 'events';
+type RandomStream = 'obstacles' | 'hazards' | 'events' | 'bonuses';
 
 export interface EngineCallbacks {
   onScoreChange: (score: number, milestoneActive: boolean) => void;
@@ -46,6 +49,7 @@ export interface EngineCallbacks {
   onHazardChange: (alert: HazardAlertKind) => void;
   onFrenzyChange: (phase: FrenzyPhase, timerRatio: number, waveCount: number) => void;
   onSpecialEventChange: (status: SpecialEventStatus) => void;
+  onPowerUpChange: (kind: 'none' | TimedPowerUp, timerRatio: number) => void;
   onTutorialChange: (prompt: TutorialPrompt) => void;
   onTutorialEnd: () => void;
   onActiveWorldChange: (world: WorldConfig) => void;
@@ -62,6 +66,19 @@ export interface EngineLocalizedLabels {
   alphaDefeated: string;
   alphaDuck: string;
   alphaJump: string;
+  powerUps: Record<PowerUpKind, string>;
+  spareShield: (coins: number) => string;
+}
+
+/** A run on a chosen course, outside the modes of the menu. */
+export interface CourseSettings {
+  world: WorldConfig;
+  /** Same seed, same course. Random if missing. */
+  seed?: number;
+  /** Keeps this speed (1 is the starting speed of the world) instead of accelerating */
+  steadySpeed?: number;
+  /** Starts with the difficulty of this score */
+  startProgress?: number;
 }
 
 export function createInitialDino(): DinoState {
@@ -91,7 +108,14 @@ export class EngineState {
   public selectedSoloWorld: WorldConfig;
   public dailyWorld: WorldConfig = getDailyChallengeWorld();
   public dailySeed = getDailyChallengeSeed();
-  public prngStates: Record<RandomStream, number> = { obstacles: 1, hazards: 1, events: 1 };
+  /** The course of the current run comes entirely from this number */
+  public runSeed = 1;
+  public prngStates: Record<RandomStream, number> = {
+    obstacles: 1,
+    hazards: 1,
+    events: 1,
+    bonuses: 1,
+  };
   public callbacks: EngineCallbacks;
 
   public mode: GameMode = 'world';
@@ -117,6 +141,12 @@ export class EngineState {
     alphaDefeated: 'COFFRE BOSS +15',
     alphaDuck: 'BAISSER !',
     alphaJump: 'SAUTER !',
+    powerUps: {
+      shield: 'BOUCLIER !',
+      'slow-motion': 'RALENTI !',
+      'double-coins': 'PIÈCES ×2 !',
+    },
+    spareShield: (coins) => `+${coins}`,
   };
 
   public gameState: GameState = 'TITLE_MENU';
@@ -170,6 +200,22 @@ export class EngineState {
   public shieldActive = false;
   public invulnerableTimer = 0;
   public headStartTimer = 0;
+
+  /** Training: constant speed, 0 otherwise */
+  public steadySpeed = 0;
+  /** Points of difficulty the run starts with */
+  public startProgress = 0;
+
+  // Accessibility
+  public highContrast = false;
+  public reducedEffects = false;
+
+  // Power-ups found on the track
+  public powerUps: PowerUp[] = [];
+  public nextPowerUpDist = 0;
+  public activePowerUp: TimedPowerUp | null = null;
+  public powerUpTimer = 0;
+  public powerUpsCollected = 0;
 
   public tutorial: TutorialState | null = null;
   public tutorialPrompt: TutorialPrompt = 'none';
@@ -301,9 +347,6 @@ export class EngineState {
   }
 
   public rand(stream: RandomStream): number {
-    if (this.mode !== 'daily') {
-      return Math.random();
-    }
     let t = (this.prngStates[stream] += 0x6d2b79f5);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -311,10 +354,10 @@ export class EngineState {
   }
 
   /**
-   * What drives difficulty and events. In the daily challenge it ignores bonus points, otherwise
-   * a near miss would change the rest of the course.
+   * What drives difficulty and events. It ignores bonus points, otherwise a near miss would change
+   * the rest of a course that others play too. The relay changes world with the score.
    */
   public getCourseProgress(): number {
-    return this.mode === 'daily' ? this.scrollDist / 44 : this.distanceScore;
+    return this.mode === 'relay' ? this.distanceScore : this.startProgress + this.scrollDist / 44;
   }
 }

@@ -54,6 +54,13 @@
   animation: dino-crest-blink 3.8s ease-in-out infinite;
 }
 
+.reduced-effects *,
+.reduced-effects *::before,
+.reduced-effects *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

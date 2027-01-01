@@ -38,7 +38,7 @@ export function updateCoins(s: EngineState, dt: number, effectiveSpeed: number) 
       const dy = coinY - nearestY;
       if (dx * dx + dy * dy <= (coin.radius + 3) * (coin.radius + 3)) {
         coin.collected = true;
-        s.runCoins += 1;
+        s.runCoins += s.activePowerUp === 'double-coins' ? 2 : 1;
         s.trackCoins += 1;
         s.callbacks.onRunCoinsChange(s.runCoins);
         soundSynth.playCoin();

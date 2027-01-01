@@ -13,9 +13,10 @@ import { WORLDS } from '../worlds';
 import { resize } from './camera';
 import { SIM_STEP } from './constants';
 import { clearAmbientParticles, initSceneryProps } from './particles';
+import { getTimeScale } from './powerUps';
 import { render } from './render';
 import { resetEntities, update } from './simulation';
-import { EngineLocalizedLabels, EngineState } from './state';
+import { CourseSettings, EngineLocalizedLabels, EngineState } from './state';
 import { endTutorial, startTutorial } from './tutorial';
 
 /** The game, without the interface: owns the loop and receives the player's actions. */
@@ -94,6 +95,11 @@ export class DinoEngine {
     this.state.coinGreedLevel = coinGreedLevel;
   }
 
+  public setAccessibility(highContrast: boolean, reducedEffects: boolean) {
+    this.state.highContrast = highContrast;
+    this.state.reducedEffects = reducedEffects;
+  }
+
   public setGameState(nextState: GameState) {
     this.state.gameState = nextState;
     if (nextState === 'TITLE_MENU') {
@@ -102,24 +108,40 @@ export class DinoEngine {
     }
   }
 
-  /** The tutorial comes before the run. It is meant for the standard rules, without boosts. */
+  /**
+   * The tutorial comes before the run. It is meant for the standard rules, without boosts.
+   * With a `course`, the run leaves the selected mode: call `setGameMode` to come back to it.
+   */
   public startNewRun(
     useShield = false,
     useHeadStart = false,
     modifiers: RunModifierId[] = [],
     withTutorial = false,
+    course: CourseSettings | null = null,
   ) {
     const s = this.state;
+    if (course) s.mode = 'world';
+    s.runSeed =
+      s.mode === 'daily'
+        ? s.dailySeed
+        : (course?.seed ?? Math.floor(Math.random() * 4294967296)) >>> 0;
     s.prngStates = {
-      obstacles: s.dailySeed >>> 0,
-      hazards: (s.dailySeed ^ 0x9e3779b9) >>> 0,
-      events: (s.dailySeed ^ 0x3c6ef372) >>> 0,
+      obstacles: s.runSeed,
+      hazards: (s.runSeed ^ 0x9e3779b9) >>> 0,
+      events: (s.runSeed ^ 0x3c6ef372) >>> 0,
+      bonuses: (s.runSeed ^ 0x78dde6e4) >>> 0,
     };
+    s.steadySpeed = course?.steadySpeed ?? 0;
+    s.startProgress = course?.startProgress ?? 0;
     s.simAccumulator = 0;
     s.activeModifiers = [...modifiers];
     s.relayIndex = 0;
 
     this.enterStartWorld();
+    if (course) {
+      s.world = course.world;
+      soundSynth.setPitchScale(s.world.audioPitchOffset);
+    }
     s.callbacks.onActiveWorldChange(s.world);
     s.worldsVisited = [s.world.id];
 
@@ -144,7 +166,7 @@ export class DinoEngine {
     const tick = (now: number) => {
       const elapsed = (now - s.lastTimestamp) / 1000;
       s.lastTimestamp = now;
-      s.simAccumulator += Math.min(Math.max(elapsed, 0), 0.05);
+      s.simAccumulator += Math.min(Math.max(elapsed, 0), 0.05) * getTimeScale(s);
       while (s.simAccumulator >= SIM_STEP) {
         s.simAccumulator -= SIM_STEP;
         update(s, SIM_STEP);

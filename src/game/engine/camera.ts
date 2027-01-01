@@ -22,7 +22,7 @@ export function resize(s: EngineState) {
   // Everything on the track is placed relative to the dino: move it all together
   const shift = s.width - LOOKAHEAD - s.dino.x;
   s.dino.x += shift;
-  for (const list of [s.obstacles, s.coins, s.hazards, s.callouts]) {
+  for (const list of [s.obstacles, s.coins, s.hazards, s.callouts, s.powerUps]) {
     for (const item of list) item.x += shift;
   }
   s.alphaBoss.x += shift;

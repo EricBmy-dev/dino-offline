@@ -1,5 +1,5 @@
 import { getNextStreak, recordDaily } from './daily';
-import { applyRunToQuestsAndStats, getTodayDateKey } from './quests';
+import { applyRunToQuestsAndStats, evaluateAchievements, getTodayDateKey } from './quests';
 import { getGhostKey, getRecordKey, withoutDaily } from './records';
 import { winStars } from './stars';
 import { evaluateUnlockedTitles, getDailyChallengeWorld } from './titles';
@@ -61,6 +61,40 @@ export interface RunOutcome {
   starCoins: number;
 }
 
+/**
+ * A run on the course of a friend. Its course can be learned by heart, so it gives coins and counts
+ * for the quests, but changes neither the records, the stars nor the ghosts.
+ */
+export function applyChallengeRun(
+  saved: SavedProgress,
+  stats: RunStats
+): { patch: ProgressPatch; outcome: RunOutcome } {
+  const totalRuns = saved.totalRuns + 1;
+  const { nextDaily, nextLifetime } = applyRunToQuestsAndStats(
+    saved.dailyState,
+    saved.lifetimeStats,
+    { ...stats, beatGhost: false }
+  );
+  return {
+    outcome: { isNewBest: false, streak: null, starsWon: [], starCoins: 0 },
+    patch: {
+      totalRuns,
+      coins: saved.coins + stats.totalCoinsEarned,
+      dailyState: nextDaily,
+      lifetimeStats: nextLifetime,
+      achievements: evaluateAchievements({ ...saved, lifetimeStats: nextLifetime, totalRuns }),
+      unlockedTitles: evaluateUnlockedTitles(
+        saved.unlockedTitles,
+        nextLifetime,
+        totalRuns,
+        saved.unlockedSkins,
+        saved.unlockedHats,
+        saved.unlockedTrails
+      ),
+    },
+  };
+}
+
 /** Everything a finished run changes: records, stars, ghost, coins, quests, achievements, titles. */
 export function applyRun(
   saved: SavedProgress,
@@ -112,15 +146,10 @@ export function applyRun(
 
   const totalRuns = progress.totalRuns + 1;
   const { unlockedSkins, unlockedHats, unlockedTrails } = progress;
-  const { nextDaily, nextLifetime, nextAchievements } = applyRunToQuestsAndStats(
+  const { nextDaily, nextLifetime } = applyRunToQuestsAndStats(
     progress.dailyState,
     progress.lifetimeStats,
-    progress.achievements,
-    stats,
-    totalRuns,
-    unlockedSkins,
-    unlockedHats,
-    unlockedTrails
+    stats
   );
 
   return {
@@ -141,7 +170,13 @@ export function applyRun(
         ...nextLifetime,
         totalCoinsEarned: nextLifetime.totalCoinsEarned + bonusCoins,
       },
-      achievements: nextAchievements,
+      achievements: evaluateAchievements({
+        ...progress,
+        lifetimeStats: nextLifetime,
+        totalRuns,
+        worldStars,
+        dailyStreak,
+      }),
       unlockedTitles: evaluateUnlockedTitles(
         progress.unlockedTitles,
         nextLifetime,

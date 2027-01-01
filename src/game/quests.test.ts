@@ -3,22 +3,20 @@ import {
   applyRunToQuestsAndStats,
   countReadyRewards,
   createDailyState,
-  createDefaultAchievements,
   createDefaultLifetimeStats,
+  evaluateAchievements,
   getTodayDateKey,
 } from './quests';
+import { createDefaultProgress } from './storage';
 import { makeRunStats } from '../test/runStats';
-import { DailyQuestKind, DailyQuestProgress, RunStats, WorldId } from './types';
+import { DailyQuestKind, DailyQuestProgress, RunStats, SavedProgress, WorldId } from './types';
+import { WORLDS } from './worlds';
 
 function playRun(stats: RunStats, quests: DailyQuestProgress[] = []) {
   return applyRunToQuestsAndStats(
     { dateKey: getTodayDateKey(), quests, worldsPlayedToday: [] },
     createDefaultLifetimeStats(),
-    createDefaultAchievements(),
-    stats,
-    1,
-    ['biome-classic'],
-    ['none']
+    stats
   );
 }
 
@@ -68,12 +66,30 @@ describe('daily quests', () => {
   });
 
   it('unlocks achievements and reports the rewards to claim', () => {
-    const { nextDaily, nextAchievements } = playRun(makeRunStats({ score: 520 }), [
+    const { nextDaily, nextLifetime } = playRun(makeRunStats({ score: 520 }), [
       makeQuest('single-score', 220),
     ]);
+    const nextAchievements = evaluateAchievements({
+      ...createDefaultProgress(),
+      lifetimeStats: nextLifetime,
+      totalRuns: 1,
+    });
     expect(nextAchievements['first-run'].unlocked).toBe(true);
     expect(nextAchievements['score-500'].unlocked).toBe(true);
     expect(nextAchievements['score-1000'].unlocked).toBe(false);
     expect(countReadyRewards(nextDaily, nextAchievements)).toBe(4);
+  });
+
+  it('has achievements for the stars and the streak, even for older saves', () => {
+    const progress = {
+      ...createDefaultProgress(),
+      achievements: {} as SavedProgress['achievements'],
+      worldStars: Object.fromEntries(WORLDS.map(({ id }) => [id, [true, false, false]])),
+      dailyStreak: { count: 1, best: 4, lastDateKey: '2026-12-29' },
+    };
+    const unlocked = Object.entries(evaluateAchievements(progress))
+      .filter(([, status]) => status.unlocked)
+      .map(([id]) => id);
+    expect(unlocked).toEqual(['stars-7', 'streak-3']);
   });
 });

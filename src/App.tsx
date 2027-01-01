@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChallengeModal } from './components/ChallengeModal';
 import { CustomizeModal } from './components/CustomizeModal';
 import { GameHud } from './components/GameHud';
 import { LobbyOverlay } from './components/LobbyOverlay';
 import { GameOverModal, PauseModal } from './components/ModalOverlays';
 import { ModifiersModal } from './components/ModifiersModal';
+import { PracticeModal } from './components/PracticeModal';
 import { ProfileModal } from './components/ProfileModal';
 import { QuestsModal } from './components/QuestsModal';
 import { SettingsModal, SettingsPatch } from './components/SettingsModal';
+import { ShareModal } from './components/ShareModal';
 import { soundSynth } from './game/audio';
+import {
+  Boosts,
+  Challenge,
+  createChallenge,
+  isChallengeHash,
+  parseChallengeHash,
+} from './game/challenge';
 import { DinoEngine, EngineLocalizedLabels } from './game/engine';
 import { haptics } from './game/haptics';
 import { createHudStore } from './game/hud';
@@ -15,6 +25,7 @@ import { getTranslations } from './game/i18n';
 import { music } from './game/music';
 import { getNextGoals } from './game/nextGoals';
 import {
+  applyChallengeRun,
   applyRun,
   getRecord,
   getStartWorld,
@@ -34,6 +45,7 @@ import {
   pickTrail,
   tintHat,
 } from './game/shop';
+import { getCourse, Session } from './game/session';
 import { createDefaultProgress } from './game/storage';
 import { getDailyChallengeSeed, getDailyChallengeWorld, TITLE_MAP } from './game/titles';
 import {
@@ -48,11 +60,31 @@ import {
   WorldId,
 } from './game/types';
 import { WORLD_MAP, WORLDS } from './game/worlds';
+import { useGamepadControls } from './hooks/useGamepadControls';
 import { useKeyboardControls } from './hooks/useKeyboardControls';
 import { useMusic } from './hooks/useMusic';
 import { useProgress } from './hooks/useProgress';
 
-type ModalName = 'customize' | 'quests' | 'profile' | 'modifiers' | 'settings';
+type ModalName =
+  | 'customize'
+  | 'quests'
+  | 'profile'
+  | 'modifiers'
+  | 'settings'
+  | 'practice'
+  | 'share';
+
+interface LastRun {
+  stats: RunStats;
+  outcome: RunOutcome;
+  boosts: Boosts;
+}
+
+/** What the address of the page asks for. `challenge` is null when the link is not valid. */
+function readChallengeLink(): { challenge: Challenge | null } | null {
+  const { hash } = window.location;
+  return isChallengeHash(hash) ? { challenge: parseChallengeHash(hash) } : null;
+}
 
 function buildEngineLabels(lang: Language): EngineLocalizedLabels {
   const t = getTranslations(lang);
@@ -68,6 +100,8 @@ function buildEngineLabels(lang: Language): EngineLocalizedLabels {
     alphaDefeated: t.hud.alphaDefeatedPopup,
     alphaDuck: t.hud.alphaBossDuck,
     alphaJump: t.hud.alphaBossJump,
+    powerUps: t.hud.powerUpPopups,
+    spareShield: t.hud.spareShield,
   };
 }
 
@@ -81,9 +115,17 @@ function applySettings({ muted, musicVolume, effectsVolume, vibrationOn }: Saved
 }
 
 /** Gives the engine what it needs from the progress. Safe at any time, even during a run. */
-function syncEngineSettings(engine: DinoEngine, progress: SavedProgress) {
+function syncEngineSettings(
+  engine: DinoEngine,
+  progress: SavedProgress,
+  session: Session | null = null
+) {
   const { selectedSkin, selectedHat, selectedTrail, hatTints, dailyChallenge } = progress;
-  const record = getRecord(progress);
+  // Outside the modes of the lobby, neither record nor ghost
+  const record = session
+    ? { best: session.kind === 'challenge' ? session.challenge.score : 0, ghost: [] }
+    : getRecord(progress);
+  engine.setAccessibility(progress.highContrast, progress.reducedEffects);
   engine.setLocalizedLabels(buildEngineLabels(progress.language));
   engine.setCosmetics(selectedSkin, selectedHat, selectedTrail, hatTints?.[selectedHat] ?? null);
   engine.setUpgrades(progress.magnetLevel, progress.coinGreedLevel);
@@ -110,7 +152,31 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const gameStateRef = useRef(gameState);
   const [openModal, setOpenModal] = useState<ModalName | null>(null);
-  const [lastRun, setLastRun] = useState<{ stats: RunStats; outcome: RunOutcome } | null>(null);
+  const [lastRun, setLastRun] = useState<LastRun | null>(null);
+  const boostsRef = useRef<Boosts>({ shield: false, headStart: false });
+
+  // Training or challenge in progress, null for the modes of the lobby
+  const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef(session);
+  const changeSession = (next: Session | null) => {
+    sessionRef.current = next;
+    setSession(next);
+  };
+
+  // A challenge link, until it is taken up or closed
+  const [challengeLink, setChallengeLink] = useState(readChallengeLink);
+  useEffect(() => {
+    const onHashChange = () => {
+      const link = readChallengeLink();
+      if (link) setChallengeLink(link);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  const closeChallengeLink = () => {
+    setChallengeLink(null);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  };
 
   const changeGameState = useCallback((next: GameState) => {
     gameStateRef.current = next;
@@ -120,13 +186,13 @@ export default function App() {
   const { progress, progressRef, restorePendingRef, update, replace } = useProgress({
     onUpdate: (next) => {
       applySettings(next);
-      if (engineRef.current) syncEngineSettings(engineRef.current, next);
+      if (engineRef.current) syncEngineSettings(engineRef.current, next, sessionRef.current);
     },
     onReplace: (next) => {
       applySettings(next);
       setActiveWorld(getStartWorld(next));
       if (engineRef.current) {
-        syncEngineSettings(engineRef.current, next);
+        syncEngineSettings(engineRef.current, next, sessionRef.current);
         syncEngineWorld(engineRef.current, next);
       }
     },
@@ -152,10 +218,22 @@ export default function App() {
 
   const onGameOverRef = useRef<(stats: RunStats, ghost: GhostSample[]) => void>(() => {});
   onGameOverRef.current = (stats, recordedGhost) => {
+    const current = sessionRef.current;
+    if (current?.kind === 'practice') {
+      // The next try follows at once, and nothing is saved
+      launch();
+      return;
+    }
     gameOverTimestampRef.current = performance.now();
-    const { patch, outcome } = applyRun(progressRef.current, stats, recordedGhost);
+    const { patch, outcome } = current
+      ? applyChallengeRun(progressRef.current, stats)
+      : applyRun(progressRef.current, stats, recordedGhost);
     update(patch);
-    setLastRun({ stats: { ...stats, isNewBest: outcome.isNewBest }, outcome });
+    setLastRun({
+      stats: { ...stats, isNewBest: outcome.isNewBest },
+      outcome,
+      boosts: boostsRef.current,
+    });
     changeGameState('GAME_OVER');
   };
 
@@ -232,35 +310,63 @@ export default function App() {
     selectWorld(WORLDS[(index + step + WORLDS.length) % WORLDS.length].id);
   };
 
-  const startRun = () => {
+  /** Gives the engine a new run, in the current session. */
+  const launch = (modifiers: RunModifierId[] = [], withTutorial = false) => {
+    const { shield, headStart } = boostsRef.current;
+    const course = sessionRef.current && getCourse(sessionRef.current);
+    engineRef.current?.startNewRun(shield, headStart, modifiers, withTutorial, course);
+  };
+
+  /** Starts a run, or again the same kind of run from the pause and the end screen. */
+  const startRun = (nextSession = sessionRef.current) => {
     if (restorePendingRef.current) return;
     const rolled = rollDailyChallenge(progressRef.current);
     if (rolled) update(rolled);
+    changeSession(nextSession);
 
-    const {
-      selectedModifiers: modifiers,
-      shieldCharges,
-      headStartCharges,
-      tutorialDone,
-    } = progressRef.current;
+    const { shieldCharges, headStartCharges, tutorialDone, selectedMode: mode } = progressRef.current;
+    const challenge = nextSession?.kind === 'challenge' ? nextSession.challenge : null;
+    const modifiers = nextSession
+      ? (challenge?.modifiers ?? [])
+      : progressRef.current.selectedModifiers;
     // The daily challenge and the modifiers have their own rules: not the place to learn
     const withTutorial =
-      !tutorialDone && progressRef.current.selectedMode !== 'daily' && modifiers.length === 0;
-    const boostsAllowed = !withTutorial && !modifiers.includes('hardcore-zero-error');
-    const useShield = boostsAllowed && shieldCharges > 0;
-    const useHeadStart = boostsAllowed && headStartCharges > 0;
-    if (useShield || useHeadStart) {
-      update({
-        shieldCharges: shieldCharges - (useShield ? 1 : 0),
-        headStartCharges: headStartCharges - (useHeadStart ? 1 : 0),
-      });
+      !tutorialDone &&
+      modifiers.length === 0 &&
+      (nextSession ? challenge !== null : mode !== 'daily');
+    if (nextSession) {
+      // The same help as the sender, without using up the player's own
+      boostsRef.current = {
+        shield: challenge?.shield ?? false,
+        headStart: challenge?.headStart ?? false,
+      };
+    } else {
+      const boostsAllowed = !withTutorial && !modifiers.includes('hardcore-zero-error');
+      const shield = boostsAllowed && shieldCharges > 0;
+      const headStart = boostsAllowed && headStartCharges > 0;
+      boostsRef.current = { shield, headStart };
+      if (shield || headStart) {
+        update({
+          shieldCharges: shieldCharges - (shield ? 1 : 0),
+          headStartCharges: headStartCharges - (headStart ? 1 : 0),
+        });
+      }
     }
 
     setOpenModal(null);
     setLastRun(null);
     changeGameState('PLAYING');
-    engineRef.current?.startNewRun(useShield, useHeadStart, modifiers, withTutorial);
+    if (engineRef.current) {
+      syncEngineSettings(engineRef.current, progressRef.current, nextSession);
+    }
+    launch(modifiers, withTutorial);
     soundSynth.playSelect();
+  };
+
+  const takeUpChallenge = (challenge: Challenge) => {
+    if (restorePendingRef.current) return;
+    closeChallengeLink();
+    startRun({ kind: 'challenge', challenge });
   };
 
   const pause = () => {
@@ -284,6 +390,13 @@ export default function App() {
   const returnToLobby = () => {
     setLastRun(null);
     changeGameState('TITLE_MENU');
+    if (sessionRef.current) {
+      changeSession(null);
+      if (engineRef.current) {
+        syncEngineSettings(engineRef.current, progressRef.current);
+        syncEngineWorld(engineRef.current, progressRef.current);
+      }
+    }
     engineRef.current?.setGameState('TITLE_MENU');
     soundSynth.playSelect();
   };
@@ -326,7 +439,7 @@ export default function App() {
   };
 
   const resetProgress = () => {
-    const { effectsVolume, vibrationOn } = progress;
+    const { effectsVolume, vibrationOn, highContrast, reducedEffects } = progress;
     replace({
       ...createDefaultProgress(),
       language,
@@ -334,21 +447,27 @@ export default function App() {
       musicVolume,
       effectsVolume,
       vibrationOn,
+      highContrast,
+      reducedEffects,
     });
     returnToLobby();
   };
 
-  const { tabNavigationRef, gameOverTimestampRef } = useKeyboardControls({
+  // Only in the lobby: a link opened during a run waits for its end
+  const shownLink = gameState === 'TITLE_MENU' && !openModal ? challengeLink : null;
+  const controls = {
     gameStateRef,
     engineRef,
-    modalOpen: openModal !== null,
-    onCloseModal: () => setOpenModal(null),
+    modalOpen: openModal !== null || shownLink !== null,
+    onCloseModal: () => (shownLink ? closeChallengeLink() : setOpenModal(null)),
     onChangeWorld: changeWorld,
-    onStartRun: startRun,
+    onStartRun: () => startRun(),
     onPause: pause,
     onResume: resume,
     onReturnLobby: returnToLobby,
-  });
+  };
+  const { tabNavigationRef, gameOverTimestampRef } = useKeyboardControls(controls);
+  useGamepadControls({ ...controls, gameOverTimestampRef });
 
   // Give keyboard users their place back in the lobby when a modal closes
   const lastLobbyFocusRef = useRef<HTMLElement | null>(null);
@@ -358,7 +477,9 @@ export default function App() {
     }
   }, [openModal, tabNavigationRef]);
 
+  const translations = getTranslations(language);
   const record = getRecord(progress);
+  const sessionChallenge = session?.kind === 'challenge' ? session.challenge : null;
   const readyRewards = countReadyRewards(progress.dailyState, progress.achievements);
   const uiWorld = gameState === 'TITLE_MENU' ? getStartWorld(progress) : activeWorld;
 
@@ -370,7 +491,9 @@ export default function App() {
 
   return (
     <main
-      className="relative w-screen h-dvh overflow-hidden select-none"
+      className={`relative w-screen h-dvh overflow-hidden select-none ${
+        progress.reducedEffects ? 'reduced-effects' : ''
+      }`}
       style={{ backgroundColor: uiWorld.palette.skyTop }}
     >
       <div
@@ -389,7 +512,7 @@ export default function App() {
 
       {gameState === 'TITLE_MENU' && (
         <div
-          inert={openModal !== null}
+          inert={controls.modalOpen}
           onFocus={(e) => {
             lastLobbyFocusRef.current = e.target;
           }}
@@ -402,8 +525,9 @@ export default function App() {
             readyRewards={readyRewards}
             onSelectMode={selectMode}
             onSelectWorld={selectWorld}
-            onStartRun={startRun}
+            onStartRun={() => startRun()}
             onOpenModifiers={() => showModal('modifiers')}
+            onOpenPractice={() => showModal('practice')}
             onOpenCustomize={() => showModal('customize')}
             onOpenQuests={openQuests}
             onOpenProfile={() => showModal('profile')}
@@ -417,10 +541,15 @@ export default function App() {
         <GameHud
           hud={hud}
           language={language}
-          mode={selectedMode}
+          mode={session ? 'world' : selectedMode}
+          tag={
+            session &&
+            (sessionChallenge ? translations.hud.challengeTag : translations.hud.practiceTag)
+          }
+          target={sessionChallenge?.score}
           world={activeWorld}
-          highScore={record.best}
-          activeModifiers={selectedModifiers}
+          highScore={session ? (sessionChallenge?.score ?? 0) : record.best}
+          activeModifiers={session ? (sessionChallenge?.modifiers ?? []) : selectedModifiers}
           muted={muted}
           onPause={pause}
           onToggleMute={toggleMute}
@@ -438,7 +567,7 @@ export default function App() {
           world={activeWorld}
           score={hud.get().score}
           onResume={resume}
-          onRestart={startRun}
+          onRestart={() => startRun()}
           onReturnLobby={returnToLobby}
           onToggleLanguage={toggleLanguage}
           onChangeSettings={changeSettings}
@@ -451,14 +580,16 @@ export default function App() {
           world={activeWorld}
           stats={lastRun.stats}
           outcome={lastRun.outcome}
-          nextGoals={getNextGoals(progress, lastRun.stats)}
-          highScore={record.best}
+          nextGoals={sessionChallenge ? [] : getNextGoals(progress, lastRun.stats)}
+          challenge={sessionChallenge}
+          highScore={sessionChallenge?.score ?? record.best}
           totalCoins={progress.coins}
           readyRewards={readyRewards}
-          onPlayAgain={startRun}
+          onPlayAgain={() => startRun()}
           onOpenCustomize={() => showModal('customize')}
           onOpenQuests={openQuests}
           onOpenProfile={() => showModal('profile')}
+          onOpenShare={() => showModal('share')}
           onReturnLobby={returnToLobby}
         />
       )}
@@ -513,6 +644,35 @@ export default function App() {
           onChange={changeSettings}
           onReplayTutorial={replayTutorial}
           onClose={() => showModal(null)}
+        />
+      )}
+
+      {openModal === 'practice' && (
+        <PracticeModal
+          language={language}
+          world={uiWorld}
+          onStart={(worldId, level) => startRun({ kind: 'practice', worldId, level })}
+          onClose={() => showModal(null)}
+        />
+      )}
+
+      {openModal === 'share' && lastRun && (
+        <ShareModal
+          progress={progress}
+          world={activeWorld}
+          stats={lastRun.stats}
+          challenge={createChallenge(lastRun.stats, lastRun.boosts, progress.playerName)}
+          onClose={() => showModal(null)}
+        />
+      )}
+
+      {shownLink && (
+        <ChallengeModal
+          language={language}
+          world={uiWorld}
+          challenge={shownLink.challenge}
+          onAccept={() => shownLink.challenge && takeUpChallenge(shownLink.challenge)}
+          onClose={closeChallengeLink}
         />
       )}
 

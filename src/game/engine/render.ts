@@ -2,6 +2,7 @@ import {
   drawAlphaBoss,
   drawBiomeBanner,
   drawCoin,
+  drawDangerPlate,
   drawDino,
   drawFloatingCallouts,
   drawFrenzyOverlay,
@@ -10,11 +11,13 @@ import {
   drawGround,
   drawObstacle,
   drawParticles,
+  drawPowerUp,
   drawSpecialEventOverlay,
   drawWeatherOverlay,
   drawWorldHazard,
   drawWorldSkyAndParallax,
 } from '../sprites';
+import { POWER_UP_COLORS } from './powerUps';
 import { sampleGhost } from './ghost';
 import { getCeilingY, getFlipScale, hasGravityPortals, isOnCeiling } from './gravity';
 import { LOG_SPEED_MULT } from './hazards';
@@ -37,7 +40,7 @@ export function render(s: EngineState) {
   const scroll = s.scrollDist + leadDist;
   const sceneryScroll = scroll + s.scrollOffset;
 
-  if (s.shakeTimer > 0) {
+  if (s.shakeTimer > 0 && !s.reducedEffects) {
     const decay = s.shakeTimer / 0.32;
     const dx = (Math.random() - 0.5) * 2 * s.shakeIntensity * decay;
     const dy = (Math.random() - 0.5) * 2 * s.shakeIntensity * decay;
@@ -55,22 +58,34 @@ export function render(s: EngineState) {
     s.sceneryProps,
   );
 
-  drawWeatherOverlay(ctx, s.activeHazardAlert, s.width, s.groundY, s.timeSec);
-  drawFrenzyOverlay(ctx, s.frenzyPhase, s.width, s.groundY, s.timeSec);
-  drawSpecialEventOverlay(
-    ctx,
-    {
-      kind: s.specialEventKind,
-      phase: s.specialEventPhase,
-      timerRatio: 0,
-      bossPass: s.alphaBoss.pass,
-      bossTotal: s.alphaBoss.totalPasses,
-      bossLane: s.alphaBoss.active ? s.alphaBoss.lane : 'none',
-    },
-    s.width,
-    s.groundY,
-    s.timeSec,
-  );
+  // The alerts at the top of the screen say the same thing without moving lines
+  if (!s.reducedEffects) {
+    drawWeatherOverlay(ctx, s.activeHazardAlert, s.width, s.groundY, s.timeSec);
+    drawFrenzyOverlay(ctx, s.frenzyPhase, s.width, s.groundY, s.timeSec);
+    drawSpecialEventOverlay(
+      ctx,
+      {
+        kind: s.specialEventKind,
+        phase: s.specialEventPhase,
+        timerRatio: 0,
+        bossPass: s.alphaBoss.pass,
+        bossTotal: s.alphaBoss.totalPasses,
+        bossLane: s.alphaBoss.active ? s.alphaBoss.lane : 'none',
+      },
+      s.width,
+      s.groundY,
+      s.timeSec,
+    );
+  }
+
+  const contrast = s.highContrast && s.gameState !== 'TITLE_MENU';
+  if (contrast) {
+    // Fades the scenery behind the track
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = s.world.palette.isDarkTheme ? '#05070D' : '#FFFFFF';
+    ctx.fillRect(0, 0, s.width, s.groundY);
+    ctx.globalAlpha = 1;
+  }
 
   drawGround(ctx, s.world, s.width, s.height, s.groundY, sceneryScroll, s.nightBlend);
 
@@ -154,7 +169,11 @@ export function render(s: EngineState) {
     const dx = falling ? h.vx * lead : -leadDist * speedMult;
     const dy = falling ? -h.vy * lead * (isOnCeiling(s, h.x) ? -1 : 1) : 0;
     ctx.translate(dx, dy);
-    onSurface(isOnCeiling(s, h.x), () => drawWorldHazard(ctx, h, s.groundY, s.timeSec));
+    onSurface(isOnCeiling(s, h.x), () => {
+      // The swirl is harmless
+      if (contrast && h.kind !== 'sakura-swirl') drawDangerPlate(ctx, h, s.groundY);
+      drawWorldHazard(ctx, h, s.groundY, s.timeSec);
+    });
     ctx.translate(-dx, -dy);
   }
 
@@ -162,16 +181,18 @@ export function render(s: EngineState) {
     const obs = s.obstacles[i];
     const dx = -leadDist * obs.speedMult;
     ctx.translate(dx, 0);
-    onSurface(isOnCeiling(s, obs.x), () =>
-      drawObstacle(ctx, obs, s.world, s.groundY, s.nightBlend, s.timeSec),
-    );
+    onSurface(isOnCeiling(s, obs.x), () => {
+      if (contrast) drawDangerPlate(ctx, obs, s.groundY);
+      drawObstacle(ctx, obs, s.world, s.groundY, s.nightBlend, s.timeSec);
+    });
     ctx.translate(-dx, 0);
   }
 
   if (s.alphaBoss.active) {
     const dx = s.alphaBoss.phase === 'swoop' ? -getBossSpeed(s.scrollSpeed) * lead : 0;
     ctx.translate(dx, 0);
-    onSurface(s.onCeiling, () =>
+    onSurface(s.onCeiling, () => {
+      if (contrast && s.alphaBoss.phase === 'swoop') drawDangerPlate(ctx, s.alphaBoss, s.groundY);
       drawAlphaBoss(
         ctx,
         s.alphaBoss,
@@ -182,8 +203,8 @@ export function render(s: EngineState) {
         s.labels.alphaJump,
         s.onCeiling,
         textScale,
-      ),
-    );
+      );
+    });
     ctx.translate(-dx, 0);
   }
 
@@ -191,6 +212,11 @@ export function render(s: EngineState) {
   for (let i = 0; i < s.coins.length; i++) {
     const coin = s.coins[i];
     onSurface(isOnCeiling(s, coin.x), () => drawCoin(ctx, coin, s.groundY, s.timeSec));
+  }
+  for (const item of s.powerUps) {
+    onSurface(isOnCeiling(s, item.x), () =>
+      drawPowerUp(ctx, item, POWER_UP_COLORS[item.kind], s.groundY, s.timeSec),
+    );
   }
   ctx.translate(leadDist, 0);
 
@@ -207,6 +233,9 @@ export function render(s: EngineState) {
       ctx.scale(1, getFlipScale(s));
       ctx.translate(0, -middleY);
     }
+    const invulnerable = s.invulnerableTimer > 0;
+    // Without blinking
+    if (invulnerable && s.reducedEffects) ctx.globalAlpha = 0.6;
     drawDino(
       ctx,
       s.dino,
@@ -217,7 +246,7 @@ export function render(s: EngineState) {
       s.hatId,
       s.timeSec,
       s.shieldActive,
-      s.invulnerableTimer > 0,
+      invulnerable && !s.reducedEffects,
       s.gameState === 'TITLE_MENU',
       s.hatTint,
     );
@@ -226,7 +255,7 @@ export function render(s: EngineState) {
     drawFloatingCallouts(ctx, s.callouts, s.onCeiling, textScale);
   });
   s.dino.y = simY;
-  drawParticles(ctx, s.particles, 'ambient');
+  if (!s.reducedEffects) drawParticles(ctx, s.particles, 'ambient');
 
   if (s.biomeBannerAlpha > 0) {
     drawBiomeBanner(
@@ -240,7 +269,7 @@ export function render(s: EngineState) {
     );
   }
 
-  if (s.flashAlpha > 0) {
+  if (s.flashAlpha > 0 && !s.reducedEffects) {
     ctx.fillStyle = `rgba(255, 255, 255, ${s.flashAlpha})`;
     ctx.fillRect(0, 0, s.width, s.height);
   }

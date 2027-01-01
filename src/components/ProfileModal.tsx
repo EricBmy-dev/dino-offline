@@ -584,6 +584,15 @@ export function ProfileModal({
                     {lifetimeStats.totalBossesDefeated ?? 0}
                   </div>
                 </div>
+
+                <div>
+                  <div className="text-xs" style={{ color: p.uiMuted }}>
+                    {t.profile.powerUps}
+                  </div>
+                  <div className="mt-1 font-mono font-bold text-base tabular-nums">
+                    {lifetimeStats.totalPowerUps ?? 0}
+                  </div>
+                </div>
               </div>
 
               {/* Collection & Exploration Progress Bars */}

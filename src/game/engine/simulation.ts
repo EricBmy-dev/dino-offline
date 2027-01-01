@@ -16,6 +16,7 @@ import {
   updateSceneryProps,
 } from './particles';
 import { updateLobby, updatePlayer } from './player';
+import { resetPowerUps, updatePowerUps } from './powerUps';
 import { updateRelay } from './relay';
 import { reportDifficulty, updateScore } from './score';
 import { emitSpecialEventStatus, updateSpecialEvents } from './specialEvents';
@@ -31,6 +32,8 @@ export function resetEntities(
 ) {
   if (!forPlay) {
     s.activeModifiers = [];
+    s.steadySpeed = 0;
+    s.startProgress = 0;
   }
   const hasTurbo = forPlay && s.activeModifiers.includes('turbo-15');
   const hasChaos = forPlay && s.activeModifiers.includes('chaos-waves');
@@ -41,7 +44,7 @@ export function resetEntities(
   s.coins = [];
   s.hazards = [];
   s.callouts = [];
-  s.speed = hasTurbo ? s.world.baseSpeed * 1.5 : s.world.baseSpeed;
+  s.speed = s.world.baseSpeed * (s.steadySpeed || (hasTurbo ? 1.5 : 1));
   s.peakSpeed = s.speed;
   s.scrollDist = 0;
   s.scrollOffset = 0;
@@ -100,6 +103,7 @@ export function resetEntities(
   s.weatherAlertTimer = 0;
   s.lastHazardDist = -Infinity;
   setHazardAlert(s, 'none');
+  resetPowerUps(s);
 
   s.onCeiling = false;
   s.gravityPortal = null;
@@ -196,6 +200,9 @@ function finishRun(s: EngineState) {
       eventsCleared: s.eventsCleared,
       bossesDefeated: s.bossesDefeated,
       modifiers: [...s.activeModifiers],
+      powerUpsCollected: s.powerUpsCollected,
+      // The relay changes world with the score: its course cannot be replayed
+      courseSeed: s.mode === 'relay' ? null : s.runSeed,
     },
     s.ghostRecording,
   );
@@ -206,7 +213,9 @@ function updateSpeed(s: EngineState, dt: number, nextTier: number): number {
   const hasTurbo = s.activeModifiers.includes('turbo-15');
   const hasHardcore = s.activeModifiers.includes('hardcore-zero-error');
 
-  if (s.headStartTimer > 0) {
+  if (s.steadySpeed > 0) {
+    s.speed = s.world.baseSpeed * s.steadySpeed;
+  } else if (s.headStartTimer > 0) {
     s.headStartTimer = Math.max(0, s.headStartTimer - dt);
     s.speed = s.world.baseSpeed * 2.25;
     if (Math.random() > 0.35) {
@@ -285,5 +294,6 @@ function updateRun(s: EngineState, dt: number) {
   if (!updateObstacles(s, dt, effectiveSpeed, dinoBoxes)) return;
   if (!updateHazards(s, dt, effectiveSpeed, dinoBoxes)) return;
   updateCoins(s, dt, effectiveSpeed);
+  updatePowerUps(s, dt, effectiveSpeed);
   updateSpecialEvents(s, dt, courseProgress, effectiveSpeed, dinoBoxes);
 }

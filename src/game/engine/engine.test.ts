@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeContext } from '../../test/fakeCanvas';
-import { GameMode, RunModifierId, RunStats } from '../types';
+import { GameMode, PowerUpKind, RunModifierId, RunStats } from '../types';
 import { WORLD_MAP, WORLDS } from '../worlds';
 import { DinoEngine } from './DinoEngine';
 import { LOOKAHEAD } from './constants';
+import { POWER_UP_COLORS } from './powerUps';
 
 let now = 0;
 let nextFrame: FrameRequestCallback = () => {};
@@ -25,6 +26,7 @@ function createEngine(mode: GameMode, screenWidth = 1200) {
     onHazardChange: () => {},
     onFrenzyChange: () => {},
     onSpecialEventChange: () => {},
+    onPowerUpChange: () => {},
     onTutorialChange: () => {},
     onTutorialEnd,
     onActiveWorldChange: () => {},
@@ -299,5 +301,189 @@ describe('DinoEngine', () => {
     expect(state.tutorial).toBeNull();
     expect(state.runTimeSec).toBeLessThan(0.7);
     expect(state.scrollDist).toBeLessThan(300);
+  });
+
+  /** Obstacles and power-ups of a seeded run, with the distance where they appear. */
+  function recordSeededRun(
+    prepare: (engine: DinoEngine) => void,
+    eachFrame: (state: DinoEngine['state']) => void = () => {}
+  ) {
+    const { engine, state } = createEngine('world');
+    prepare(engine);
+    const course = new Map<string, string>();
+    play(75, 60, () => {
+      state.invulnerableTimer = 1;
+      eachFrame(state);
+      if (state.tutorial) return;
+      for (const o of state.obstacles) {
+        const position = Math.round(state.scrollDist + o.x - state.dino.x);
+        // The last obstacle of the tutorial is still there when the run starts
+        if (!course.has(`${o.id}`) && position > LOOKAHEAD) {
+          course.set(`${o.id}`, `${o.kind} ${o.y} at ${position}`);
+        }
+      }
+      for (const item of state.powerUps) {
+        if (item.x < state.dino.x + LOOKAHEAD) continue;
+        const position = Math.round((state.scrollDist + item.x - state.dino.x) / 20);
+        course.set(`power-up ${position}`, item.kind);
+      }
+    });
+    engine.stopLoop();
+    return [...course.values()];
+  }
+  const reef = { world: WORLD_MAP['sunken-reef'], seed: 987654 };
+
+  it('gives the same course again from its seed, whatever the player does', () => {
+    const first = recordSeededRun((engine) => engine.startNewRun(false, false, [], false, reef));
+    const other = recordSeededRun(
+      (engine) => engine.startNewRun(false, false, [], false, reef),
+      (state) => {
+        // Bonus points, slow motion and coins change nothing on the track
+        state.distanceScore += 0.2;
+        if (state.runTimeSec > 10 && state.runTimeSec < 30) {
+          state.activePowerUp = 'slow-motion';
+          state.powerUpTimer = 3;
+        }
+      }
+    );
+    expect(first.length).toBeGreaterThan(50);
+    expect(first.some((item) => item in POWER_UP_COLORS)).toBe(true);
+    // Time goes by more slowly: the second run does not go as far
+    expect(other.length).toBeGreaterThan(40);
+    expect(first.slice(0, other.length - 2)).toEqual(other.slice(0, -2));
+
+    const different = recordSeededRun((engine) =>
+      engine.startNewRun(false, false, [], false, { ...reef, seed: 5 })
+    );
+    expect(different.slice(0, 20)).not.toEqual(first.slice(0, 20));
+  });
+
+  it('sends the friend on the course of the original run', () => {
+    let seed = 0;
+    const original = recordSeededRun((engine) => {
+      engine.setWorld(reef.world, 0);
+      engine.startNewRun(true, true, ['chaos-waves']);
+      seed = engine.state.runSeed;
+    });
+    const friend = recordSeededRun((engine) =>
+      engine.startNewRun(true, true, ['chaos-waves'], false, { ...reef, seed })
+    );
+    expect(friend).toEqual(original);
+  });
+
+  it('keeps the course after the tutorial', () => {
+    const direct = recordSeededRun((engine) => engine.startNewRun(false, false, [], false, reef));
+    const taught = recordSeededRun(
+      (engine) => engine.startNewRun(false, false, [], true, reef),
+      (state) => {
+        if (state.tutorialPrompt === 'jump' && state.tutorial?.waiting) {
+          state.dino.jumpBufferTimer = 0.1;
+        }
+        state.heldDuck = state.tutorialPrompt === 'duck';
+      }
+    );
+    expect(taught.length).toBeGreaterThan(40);
+    expect(taught.slice(0, 40)).toEqual(direct.slice(0, 40));
+  });
+
+  function startWithPowerUp(kind: PowerUpKind, modifiers: RunModifierId[] = []) {
+    const result = createEngine('world');
+    result.engine.startNewRun(false, false, modifiers);
+    play(0.5, 60);
+    const { state } = result;
+    state.powerUps.push({ kind, x: state.dino.x + 60, y: 30 });
+    play(0.3, 60);
+    expect(state.powerUps).toEqual([]);
+    expect(state.powerUpsCollected).toBe(1);
+    return result;
+  }
+
+  it('protects with the shield found on the track', () => {
+    const { state, onGameOver } = startWithPowerUp('shield');
+    expect(state.shieldActive).toBe(true);
+    state.powerUps.push({ kind: 'shield', x: state.dino.x + 20, y: 30 });
+    play(0.1, 60);
+    expect(state.runCoins).toBe(5);
+    play(20, 60);
+    expect(onGameOver).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts coins twice, but only once for the goals', () => {
+    const { state } = startWithPowerUp('double-coins');
+    const coin = { id: 1, x: state.dino.x + 10, y: 20, radius: 9, collected: false, bobOffset: 0 };
+    state.coins = [coin];
+    play(0.1, 60);
+    expect(state).toMatchObject({ runCoins: 2, trackCoins: 1 });
+    state.invulnerableTimer = 20;
+    play(10, 60);
+    expect(state.activePowerUp).toBeNull();
+  });
+
+  it('slows time down, then gives back the normal speed', () => {
+    const { state } = startWithPowerUp('slow-motion');
+    state.invulnerableTimer = 20;
+    const measure = () => {
+      const before = state.runTimeSec;
+      play(1, 60);
+      return state.runTimeSec - before;
+    };
+    expect(measure()).toBeCloseTo(0.65, 1);
+    play(10, 60);
+    expect(measure()).toBeCloseTo(1, 1);
+  });
+
+  it('hangs power-ups where a jump can reach them, without a shield in hardcore', () => {
+    const kinds = new Set<string>();
+    for (const world of WORLDS) {
+      const { engine, state } = createEngine('world');
+      engine.startNewRun(false, false, ['hardcore-zero-error'], false, { world });
+      const highestJump = (710 * world.jumpScale) ** 2 / (2 * 2150 * world.gravityScale);
+      play(70, 60, () => {
+        state.invulnerableTimer = 1;
+        for (const { kind, y } of state.powerUps) {
+          kinds.add(kind);
+          expect(y).toBeLessThan(highestJump + 48);
+        }
+      });
+      engine.stopLoop();
+    }
+    expect([...kinds].sort()).toEqual(['double-coins', 'slow-motion']);
+  });
+
+  it('keeps the chosen speed in training, with the obstacles of that speed', () => {
+    const { engine, state } = createEngine('relay');
+    const world = WORLD_MAP['arctic-glacier'];
+    engine.startNewRun(false, false, [], false, { world, steadySpeed: 1.6, startProgress: 250 });
+    expect(state.world.id).toBe('arctic-glacier');
+    play(12, 60, () => {
+      state.invulnerableTimer = 1;
+    });
+    expect(state.speed).toBe(world.baseSpeed * 1.6);
+    expect(state.difficultyTier).toBeGreaterThanOrEqual(3);
+
+    // Back to the menu, then a run in the selected mode
+    engine.setGameMode('relay', 0, []);
+    engine.setGameState('TITLE_MENU');
+    engine.startNewRun();
+    play(5, 60);
+    expect(state.steadySpeed).toBe(0);
+    expect(state.speed).toBeGreaterThan(state.world.baseSpeed);
+  });
+
+  it('draws without shaking, flash or weather when effects are reduced', () => {
+    const { engine, state } = createEngine('world');
+    engine.startNewRun();
+    play(1, 60);
+    const fills: unknown[] = [];
+    state.ctx = createFakeContext((name, args) => name === 'fillStyle' && fills.push(args[0]));
+    const flash = () => {
+      fills.length = 0;
+      state.flashAlpha = 0.5;
+      play(0.02, 60);
+      return fills.some((fill) => String(fill).startsWith('rgba(255, 255, 255, 0.4'));
+    };
+    expect(flash()).toBe(true);
+    engine.setAccessibility(true, true);
+    expect(flash()).toBe(false);
   });
 });

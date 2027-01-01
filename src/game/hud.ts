@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { EngineCallbacks } from './engine';
-import { FrenzyPhase, HazardAlertKind, SpecialEventStatus, TutorialPrompt } from './types';
+import { FrenzyPhase, HazardAlertKind, SpecialEventStatus, TimedPowerUp, TutorialPrompt } from './types';
 
 /** What changes all the time during a run. Kept out of React state so that App stays still. */
 export interface HudState {
@@ -17,6 +17,8 @@ export interface HudState {
   frenzyTimerRatio: number;
   frenzyWaveCount: number;
   specialEvent: SpecialEventStatus;
+  powerUp: 'none' | TimedPowerUp;
+  powerUpTimerRatio: number;
   tutorial: TutorialPrompt;
 }
 
@@ -44,6 +46,8 @@ export function createHudStore() {
       bossTotal: 3,
       bossLane: 'none',
     },
+    powerUp: 'none',
+    powerUpTimerRatio: 0,
     tutorial: 'none',
   };
   const listeners = new Set<() => void>();
@@ -67,6 +71,7 @@ export function createHudStore() {
     onFrenzyChange: (frenzyPhase, frenzyTimerRatio, frenzyWaveCount) =>
       set({ frenzyPhase, frenzyTimerRatio, frenzyWaveCount }),
     onSpecialEventChange: (specialEvent) => set({ specialEvent }),
+    onPowerUpChange: (powerUp, powerUpTimerRatio) => set({ powerUp, powerUpTimerRatio }),
     onTutorialChange: (tutorial) => set({ tutorial }),
   };
 

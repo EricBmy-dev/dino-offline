@@ -202,6 +202,24 @@ function HatGlyph({
           <rect x="8.5" y="-11" width="3" height="3" fill={colors.secondary} />
         </>
       )}
+      {hatId === 'diving-mask' && (
+        <>
+          <rect x="-1" y="7" width="6" height="3" fill={colors.primary} />
+          <rect x="-3" y="-10" width="3" height="20" fill={colors.primary} />
+          <rect x="-3" y="8" width="6" height="3" fill={colors.primary} />
+          <rect x="-3" y="-13" width="3" height="5" fill={colors.accent} />
+          <rect
+            x="4"
+            y="3"
+            width="12"
+            height="9"
+            fill="rgba(186, 230, 253, 0.4)"
+            stroke={colors.primary}
+            strokeWidth="2.5"
+          />
+          <rect x="12" y="5" width="2" height="3" fill="#FFFFFF" />
+        </>
+      )}
       {hatId === 'halo' && (
         <ellipse cx="10" cy="-10" rx="10" ry="3" stroke={colors.primary} strokeWidth="2.5" fill="none" />
       )}

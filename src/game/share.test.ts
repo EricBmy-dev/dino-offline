@@ -40,4 +40,15 @@ describe('sharing a score', () => {
     expect(writeText).toHaveBeenCalledWith(`Bravo\n${URL_}`);
     expect(await shareScore('Bravo', URL_)).toBe('failed');
   });
+
+  it('adds the picture only where files are accepted', async () => {
+    const image = new File(['png'], 'score.png', { type: 'image/png' });
+    const share = vi.fn().mockResolvedValue(undefined);
+    const canShare = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    vi.stubGlobal('navigator', { share, canShare });
+    await shareScore('Bravo', URL_, image);
+    expect(share).toHaveBeenLastCalledWith({ text: 'Bravo', url: URL_, files: [image] });
+    await shareScore('Bravo', URL_, image);
+    expect(share).toHaveBeenLastCalledWith({ text: 'Bravo', url: URL_ });
+  });
 });

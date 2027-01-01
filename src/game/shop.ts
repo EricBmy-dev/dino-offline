@@ -33,14 +33,7 @@ function pickItem<Id extends string>(
   return {
     ...patch,
     coins: progress.coins - item.cost,
-    achievements: evaluateAchievements(
-      next.achievements,
-      next.lifetimeStats,
-      next.totalRuns,
-      next.unlockedSkins,
-      next.unlockedHats,
-      next.unlockedTrails
-    ).next,
+    achievements: evaluateAchievements(next),
     unlockedTitles: evaluateUnlockedTitles(
       next.unlockedTitles,
       next.lifetimeStats,
