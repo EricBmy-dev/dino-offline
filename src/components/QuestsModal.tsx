@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Award, Check, Star, Target, X } from 'lucide-react';
 import { getTranslations } from '../game/i18n';
-import { ACHIEVEMENTS, getUnlockedCosmeticCount } from '../game/quests';
+import { ACHIEVEMENTS } from '../game/quests';
 import { countStars, getStars, STAR_GOALS, STAR_REWARDS, TOTAL_STARS } from '../game/stars';
 import { AchievementId, SavedProgress, WorldConfig } from '../game/types';
 import { WORLDS } from '../game/worlds';
@@ -30,11 +30,6 @@ export function QuestsModal({
     language,
     coins,
     dailyState,
-    lifetimeStats,
-    totalRuns,
-    unlockedSkins,
-    unlockedHats,
-    unlockedTrails,
     achievements,
     worldStars,
   } = progress;
@@ -49,7 +44,6 @@ export function QuestsModal({
     (a) => achievements[a.id]?.unlocked && !achievements[a.id]?.claimed
   ).length;
   const totalReady = readyDailyCount + readyAchCount;
-  const cosmeticCount = getUnlockedCosmeticCount(unlockedSkins, unlockedHats, unlockedTrails);
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 bg-black/45">
@@ -320,7 +314,7 @@ export function QuestsModal({
                 const status = achievements[ach.id] ?? { unlocked: false, claimed: false };
                 const currentVal = Math.min(
                   ach.target,
-                  ach.getValue(lifetimeStats, totalRuns, cosmeticCount)
+                  ach.getValue(progress)
                 );
                 const displayVal = status.unlocked ? ach.target : currentVal;
                 const pct = Math.min(100, Math.round((displayVal / ach.target) * 100));

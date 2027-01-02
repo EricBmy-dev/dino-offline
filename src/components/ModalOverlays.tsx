@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Award,
   Flame,
@@ -16,7 +15,7 @@ import { getTranslations } from '../game/i18n';
 import { NextGoal } from '../game/nextGoals';
 import { RunOutcome } from '../game/progress';
 import { computeModifierBonusPct } from '../game/modifiers';
-import { buildShareText, getGameUrl, shareScore, ShareResult } from '../game/share';
+import { Challenge } from '../game/challenge';
 import { Language, RunStats, SavedProgress, WorldConfig } from '../game/types';
 import { CoinIcon } from './CustomizeModal';
 import { SettingsControls, SettingsPatch } from './SettingsModal';
@@ -132,39 +131,6 @@ export function PauseModal({
   );
 }
 
-function ShareButton({
-  language,
-  world,
-  stats,
-}: {
-  language: Language;
-  world: WorldConfig;
-  stats: RunStats;
-}) {
-  const [result, setResult] = useState<ShareResult | null>(null);
-  const p = world.palette;
-  const t = getTranslations(language);
-  const label =
-    result === 'copied' ? t.share.copied : result === 'failed' ? t.share.failed : t.share.button;
-
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        void shareScore(buildShareText(t, stats, world.id), getGameUrl()).then(setResult);
-      }}
-      className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border font-medium text-xs transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
-      style={{
-        borderColor: p.uiSurfaceBorder,
-        color: p.uiText,
-      }}
-    >
-      <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: p.uiAccent }} />
-      <span aria-live="polite">{label}</span>
-    </button>
-  );
-}
-
 /** Stars won and daily streak, paid on top of the coins of the run. */
 function RunRewards({
   outcome,
@@ -253,12 +219,45 @@ function NextGoals({
   );
 }
 
+function ChallengeResult({
+  challenge,
+  score,
+  world,
+  language,
+}: {
+  challenge: Challenge;
+  score: number;
+  world: WorldConfig;
+  language: Language;
+}) {
+  const p = world.palette;
+  const { challenge: text } = getTranslations(language);
+  const won = score > challenge.score;
+  return (
+    <div
+      className="mt-4 rounded-lg border px-3 py-2.5 text-center text-sm font-semibold break-words"
+      style={{ borderColor: won ? p.uiAccent : p.uiSurfaceBorder }}
+    >
+      <p style={{ color: won ? p.uiAccent : p.uiText }}>
+        {won
+          ? text.won(challenge.name)
+          : text.lost(challenge.score - score + 1, challenge.name)}
+      </p>
+      <p className="mt-0.5 text-xs font-normal" style={{ color: p.uiMuted }}>
+        {text.notRanked}
+      </p>
+    </div>
+  );
+}
+
 interface GameOverModalProps {
   language: Language;
   world: WorldConfig;
   stats: RunStats;
   outcome: RunOutcome;
   nextGoals: NextGoal[];
+  /** The one that was just taken up, if any */
+  challenge: Challenge | null;
   highScore: number;
   totalCoins: number;
   readyRewards: number;
@@ -266,6 +265,7 @@ interface GameOverModalProps {
   onOpenCustomize: () => void;
   onOpenQuests: () => void;
   onOpenProfile: () => void;
+  onOpenShare: () => void;
   onReturnLobby: () => void;
 }
 
@@ -275,6 +275,7 @@ export function GameOverModal({
   stats,
   outcome,
   nextGoals,
+  challenge,
   highScore,
   totalCoins,
   readyRewards,
@@ -282,6 +283,7 @@ export function GameOverModal({
   onOpenCustomize,
   onOpenQuests,
   onOpenProfile,
+  onOpenShare,
   onReturnLobby,
 }: GameOverModalProps) {
   const p = world.palette;
@@ -391,6 +393,15 @@ export function GameOverModal({
           </p>
         </div>
 
+        {challenge && (
+          <ChallengeResult
+            challenge={challenge}
+            score={stats.score}
+            world={world}
+            language={language}
+          />
+        )}
+
         {/* Clean Tabular Summary Row */}
         <div
           className="mt-4 sm:mt-5 grid grid-cols-4 gap-1.5 sm:gap-2 py-3 sm:py-4 border-y text-center"
@@ -406,7 +417,7 @@ export function GameOverModal({
           </div>
           <div>
             <div className="text-[11px] sm:text-xs truncate" style={{ color: p.uiMuted }}>
-              {t.gameOver.best}
+              {challenge ? t.challenge.toBeat : t.gameOver.best}
             </div>
             <div className="mt-1 font-mono font-bold text-sm sm:text-lg tabular-nums">
               {String(highScore).padStart(5, '0')}
@@ -508,7 +519,18 @@ export function GameOverModal({
           </div>
 
           <div className="grid grid-cols-[auto_1fr] sm:grid-cols-2 gap-1.5 sm:gap-2">
-            <ShareButton language={language} world={world} stats={stats} />
+            <button
+              type="button"
+              onClick={onOpenShare}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border font-medium text-xs transition-transform duration-150 active:scale-[0.98] cursor-pointer whitespace-nowrap"
+              style={{
+                borderColor: p.uiSurfaceBorder,
+                color: p.uiText,
+              }}
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: p.uiAccent }} />
+              <span>{t.gameOver.share}</span>
+            </button>
 
             <button
               type="button"

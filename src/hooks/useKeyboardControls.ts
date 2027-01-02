@@ -16,7 +16,7 @@ interface KeyboardControls {
 }
 
 // A key still pressed from the run must not start the next one right away
-const RESTART_DELAY_MS = 240;
+export const RESTART_DELAY_MS = 240;
 
 /** Keyboard shortcuts, and automatic pause when the player looks elsewhere. */
 export function useKeyboardControls(controls: KeyboardControls) {

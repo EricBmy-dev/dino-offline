@@ -10,6 +10,7 @@ import { registerNearMiss } from './combo';
 import { EXIT_DISTANCE, LOOKAHEAD } from './constants';
 import { trySpawnPortal } from './gravity';
 import { trySpawnGroundHazard } from './hazards';
+import { trySpawnPowerUp } from './powerUps';
 import { EngineState } from './state';
 
 export function spawnObstacle(s: EngineState, score: number): Obstacle {
@@ -172,6 +173,7 @@ export function updateObstacleSpawner(
         return;
       }
       const spawned = spawnObstacle(s, courseProgress);
+      trySpawnPowerUp(s, spawned);
       const tierTighten = (s.difficultyTier - 1) * 16;
       const rawMinGap = Math.max(200, 268 - tierTighten) + effectiveSpeed * 0.31;
       const rawMaxGap = rawMinGap + Math.max(95, 225 - (s.difficultyTier - 1) * 28);

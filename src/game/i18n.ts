@@ -4,6 +4,7 @@ import {
   DailyQuestProgress,
   HazardAlertKind,
   HatId,
+  PowerUpKind,
   Language,
   RunModifierId,
   SkinId,
@@ -66,6 +67,30 @@ export interface TranslationBundle {
     modifiersBtn: string;
     modifiersBonus: (pct: number) => string;
     modifiersNone: string;
+    practiceBtn: string;
+  };
+  practice: {
+    title: string;
+    subtitle: string;
+    closeAria: string;
+    world: string;
+    speed: string;
+    speeds: string[];
+    start: string;
+  };
+  challenge: {
+    title: string;
+    intro: (name: string) => string;
+    target: string;
+    rules: string;
+    help: (shield: boolean, headStart: boolean) => string;
+    accept: string;
+    later: string;
+    invalid: string;
+    won: (name: string) => string;
+    lost: (missing: number, name: string) => string;
+    toBeat: string;
+    notRanked: string;
   };
   modifiersModal: {
     title: string;
@@ -84,6 +109,11 @@ export interface TranslationBundle {
     duck: string;
     jump: string;
     relayTag: string;
+    practiceTag: string;
+    challengeTag: string;
+    powerUps: Record<PowerUpKind, string>;
+    powerUpPopups: Record<PowerUpKind, string>;
+    spareShield: (coins: number) => string;
     dailyTag: string;
     nearMissTag: string;
     nearMissPopup: string;
@@ -128,6 +158,11 @@ export interface TranslationBundle {
     effects: string;
     vibration: string;
     replayTutorial: string;
+    accessibility: string;
+    highContrast: string;
+    highContrastHint: string;
+    reducedEffects: string;
+    reducedEffectsHint: string;
   };
   stars: {
     tab: string;
@@ -138,7 +173,17 @@ export interface TranslationBundle {
     goal: (goal: StarGoal) => string;
   };
   share: {
+    title: string;
+    closeAria: string;
+    points: string;
+    imageAlt: string;
     button: string;
+    copy: string;
+    saveImage: string;
+    challengeTitle: string;
+    challengeHint: (score: number) => string;
+    challengeButton: string;
+    challengeMessage: (score: number, where: string) => string;
     copied: string;
     failed: string;
     message: (score: number, where: string, daily: boolean) => string;
@@ -170,6 +215,7 @@ export interface TranslationBundle {
     quests: string;
     shop: string;
     profile: string;
+    share: string;
     lobby: string;
     hotkeyHint: string;
   };
@@ -246,6 +292,7 @@ export interface TranslationBundle {
     ghostsBeaten: string;
     eventsCleared: string;
     bossesDefeated: string;
+    powerUps: string;
     biomesExplored: string;
     collectionTitle: string;
     skinsLabel: string;
@@ -333,6 +380,32 @@ const FR_BUNDLE: TranslationBundle = {
     modifiersBtn: 'Modificateurs',
     modifiersBonus: (pct) => `+${pct}% Pièces`,
     modifiersNone: 'Standard',
+    practiceBtn: 'Entraînement',
+  },
+  practice: {
+    title: 'ENTRAÎNEMENT',
+    subtitle: 'La vitesse reste la même et chaque chute relance la course aussitôt. Ni record ni pièces.',
+    closeAria: 'Fermer l’entraînement',
+    world: 'Monde',
+    speed: 'Vitesse',
+    speeds: ['Départ', 'Soutenue', 'Rapide', 'Extrême'],
+    start: 'S’entraîner',
+  },
+  challenge: {
+    title: 'DÉFI REÇU',
+    intro: (name) => (name ? `${name} vous défie sur son parcours.` : 'On vous défie sur ce parcours.'),
+    target: 'Score à battre',
+    rules: 'Vous aurez exactement les mêmes obstacles et les mêmes bonus. Recommencez autant de fois que vous voulez : vous gagnez des pièces, mais vos records ne changent pas.',
+    help: (shield, headStart) =>
+      `Offert pour jouer à égalité : ${[shield && 'bouclier', headStart && 'départ supersonique'].filter(Boolean).join(' et ')}.`,
+    accept: 'Relever le défi',
+    later: 'Plus tard',
+    invalid: 'Ce lien de défi est incomplet ou vient d’une autre version du jeu.',
+    won: (name) => (name ? `Défi gagné : vous battez ${name} !` : 'Défi gagné !'),
+    lost: (missing, name) =>
+      `Encore ${missing} ${missing > 1 ? 'points' : 'point'} pour battre ${name || 'ce score'}`,
+    toBeat: 'À battre',
+    notRanked: 'Course de défi : vos records ne changent pas.',
   },
   modifiersModal: {
     title: 'MODIFICATEURS DE COURSE',
@@ -372,6 +445,15 @@ const FR_BUNDLE: TranslationBundle = {
     duck: 'Baisser',
     jump: 'Sauter',
     relayTag: 'Relais',
+    practiceTag: 'Entraînement',
+    challengeTag: 'Défi',
+    powerUps: { shield: 'Bouclier', 'slow-motion': 'Ralenti', 'double-coins': 'Pièces ×2' },
+    powerUpPopups: {
+      shield: 'BOUCLIER !',
+      'slow-motion': 'RALENTI !',
+      'double-coins': 'PIÈCES ×2 !',
+    },
+    spareShield: (coins) => `BOUCLIER EN TROP +${coins}`,
     dailyTag: 'Défi du Jour',
     nearMissTag: 'Frôlé',
     nearMissPopup: 'FRÔLÉ',
@@ -432,6 +514,11 @@ const FR_BUNDLE: TranslationBundle = {
     effects: 'Bruitages',
     vibration: 'Vibrations',
     replayTutorial: 'Revoir le tutoriel',
+    accessibility: 'Accessibilité',
+    highContrast: 'Obstacles contrastés',
+    highContrastHint: 'Encadre ce qu’il faut éviter et estompe le décor',
+    reducedEffects: 'Moins d’effets',
+    reducedEffectsHint: 'Ni secousses, ni flashs, ni météo à l’écran',
   },
   stars: {
     tab: 'Étoiles',
@@ -452,6 +539,18 @@ const FR_BUNDLE: TranslationBundle = {
   },
   share: {
     button: 'Partager',
+    title: 'PARTAGER',
+    closeAria: 'Fermer le partage',
+    points: 'points',
+    imageAlt: 'Image de votre score',
+    copy: 'Copier le message',
+    saveImage: 'Enregistrer l’image',
+    challengeTitle: 'Défier un ami',
+    challengeHint: (score) =>
+      `Un lien pour courir ce parcours précis, avec vos ${score} points à battre. Votre pseudo y figure si vous en avez un.`,
+    challengeButton: 'Envoyer le défi',
+    challengeMessage: (score, where) =>
+      `🦖 Je te défie sur Dino Offline : ${score} points (${where}). Tu auras le même parcours que moi !`,
     copied: 'Copié !',
     failed: 'Copie impossible',
     message: (score, where, daily) =>
@@ -492,6 +591,7 @@ const FR_BUNDLE: TranslationBundle = {
     playAgain: 'Rejouer',
     quests: 'Quêtes',
     shop: 'Boutique',
+    share: 'Partager',
     profile: 'Profil',
     lobby: 'Salon des Mondes',
     hotkeyHint: 'Appuyez sur Espace ou Entrée pour rejouer',
@@ -572,6 +672,7 @@ const FR_BUNDLE: TranslationBundle = {
     ghostsBeaten: 'Fantômes Battus',
     eventsCleared: 'Pluies d’Étoiles',
     bossesDefeated: 'Boss Alpha Vaincus',
+    powerUps: 'Bonus Ramassés',
     biomesExplored: 'Biomes Explorés',
     collectionTitle: 'Progression & Collection',
     skinsLabel: 'Skins',
@@ -698,6 +799,10 @@ const FR_BUNDLE: TranslationBundle = {
       name: 'Peau de Mousse',
       description: 'Écorce ancienne couverte de mousse',
     },
+    'lagoon-scales': {
+      name: 'Écailles du Lagon',
+      description: 'Turquoise du récif et crêtes de corail vif',
+    },
   },
   hats: {
     none: {
@@ -748,6 +853,10 @@ const FR_BUNDLE: TranslationBundle = {
       name: "Casque d'Explorateur",
       description: 'Casque couleur sable pour la jungle',
     },
+    'diving-mask': {
+      name: 'Masque de Plongée',
+      description: 'Masque et tuba, prêts pour le récif',
+    },
   },
   trails: {
     none: {
@@ -777,6 +886,10 @@ const FR_BUNDLE: TranslationBundle = {
     'firefly-glow': {
       name: 'Lueur de Lucioles',
       description: 'Lucioles dorées et vertes derrière vous',
+    },
+    'bubble-stream': {
+      name: 'Traînée de Bulles',
+      description: 'Des bulles d’air remontent derrière vous',
     },
   },
   titles: {
@@ -845,6 +958,50 @@ const FR_BUNDLE: TranslationBundle = {
     'cosmetics-3': {
       name: 'Prêt pour le Défilé',
       description: 'Débloquez 3 skins, chapeaux ou traînées',
+    },
+    'stars-7': {
+      name: 'Chasseur d’Étoiles',
+      description: 'Gagnez 7 étoiles de monde',
+    },
+    'stars-21': {
+      name: 'Constellation Complète',
+      description: 'Gagnez toutes les étoiles de tous les mondes',
+    },
+    'streak-3': {
+      name: 'Habitué',
+      description: 'Jouez le défi du jour 3 jours de suite',
+    },
+    'streak-7': {
+      name: 'Semaine Parfaite',
+      description: 'Jouez le défi du jour 7 jours de suite',
+    },
+    'daily-10': {
+      name: 'Rendez-vous Quotidien',
+      description: 'Terminez 10 défis du jour',
+    },
+    'boss-1': {
+      name: 'Dompteur d’Alpha',
+      description: 'Battez le Boss Alpha',
+    },
+    'frenzies-10': {
+      name: 'Cœur de la Tempête',
+      description: 'Survivez à 10 frénésies au total',
+    },
+    'near-misses-100': {
+      name: 'Casse-Cou',
+      description: 'Frôlez 100 obstacles au total',
+    },
+    'combo-10': {
+      name: 'Réaction en Chaîne',
+      description: 'Enchaînez un combo ×10',
+    },
+    'relay-900': {
+      name: 'Globe-Trotteur',
+      description: 'Atteignez 900 points en Tour du Monde',
+    },
+    'power-ups-20': {
+      name: 'Perceur de Bulles',
+      description: 'Ramassez 20 bonus sur la piste',
     },
   },
   questTitle: (q, worldName) => {
@@ -923,6 +1080,32 @@ const EN_BUNDLE: TranslationBundle = {
     modifiersBtn: 'Modifiers',
     modifiersBonus: (pct) => `+${pct}% Coins`,
     modifiersNone: 'Standard',
+    practiceBtn: 'Practice',
+  },
+  practice: {
+    title: 'PRACTICE',
+    subtitle: 'The speed never changes and every crash starts a new run at once. No records, no coins.',
+    closeAria: 'Close practice',
+    world: 'World',
+    speed: 'Speed',
+    speeds: ['Starting', 'Steady', 'Fast', 'Extreme'],
+    start: 'Start practicing',
+  },
+  challenge: {
+    title: 'CHALLENGE RECEIVED',
+    intro: (name) => (name ? `${name} challenges you on their course.` : 'You are challenged on this course.'),
+    target: 'Score to beat',
+    rules: 'You get exactly the same obstacles and power-ups. Try as many times as you like: you earn coins, but your records stay the same.',
+    help: (shield, headStart) =>
+      `Free, to keep it fair: ${[shield && 'shield', headStart && 'supersonic start'].filter(Boolean).join(' and ')}.`,
+    accept: 'Take the challenge',
+    later: 'Later',
+    invalid: 'This challenge link is incomplete or comes from another version of the game.',
+    won: (name) => (name ? `Challenge won: you beat ${name}!` : 'Challenge won!'),
+    lost: (missing, name) =>
+      `${missing} more ${missing > 1 ? 'points' : 'point'} to beat ${name || 'this score'}`,
+    toBeat: 'To beat',
+    notRanked: 'Challenge run: your records stay the same.',
   },
   modifiersModal: {
     title: 'RUN MODIFIERS',
@@ -962,6 +1145,15 @@ const EN_BUNDLE: TranslationBundle = {
     duck: 'Duck',
     jump: 'Jump',
     relayTag: 'Relay',
+    practiceTag: 'Practice',
+    challengeTag: 'Challenge',
+    powerUps: { shield: 'Shield', 'slow-motion': 'Slow motion', 'double-coins': 'Coins ×2' },
+    powerUpPopups: {
+      shield: 'SHIELD!',
+      'slow-motion': 'SLOW MOTION!',
+      'double-coins': 'COINS ×2!',
+    },
+    spareShield: (coins) => `SPARE SHIELD +${coins}`,
     dailyTag: 'Daily Run',
     nearMissTag: 'Near Miss',
     nearMissPopup: 'NEAR MISS',
@@ -1022,6 +1214,11 @@ const EN_BUNDLE: TranslationBundle = {
     effects: 'Effects',
     vibration: 'Vibration',
     replayTutorial: 'Replay the tutorial',
+    accessibility: 'Accessibility',
+    highContrast: 'High-contrast obstacles',
+    highContrastHint: 'Frames what to avoid and fades the scenery',
+    reducedEffects: 'Fewer effects',
+    reducedEffectsHint: 'No shaking, flashes or weather on screen',
   },
   stars: {
     tab: 'Stars',
@@ -1042,6 +1239,18 @@ const EN_BUNDLE: TranslationBundle = {
   },
   share: {
     button: 'Share',
+    title: 'SHARE',
+    closeAria: 'Close sharing',
+    points: 'points',
+    imageAlt: 'Picture of your score',
+    copy: 'Copy the message',
+    saveImage: 'Save the picture',
+    challengeTitle: 'Challenge a friend',
+    challengeHint: (score) =>
+      `A link to run this very course, with your ${score} points to beat. It includes your nickname if you set one.`,
+    challengeButton: 'Send the challenge',
+    challengeMessage: (score, where) =>
+      `🦖 I challenge you on Dino Offline: ${score} points (${where}). You get the same course as me!`,
     copied: 'Copied!',
     failed: 'Could not copy',
     message: (score, where, daily) =>
@@ -1083,6 +1292,7 @@ const EN_BUNDLE: TranslationBundle = {
     shop: 'Shop',
     profile: 'Profile',
     lobby: 'World Lobby',
+    share: 'Share',
     hotkeyHint: 'Press Space or Enter to play again',
   },
   shop: {
@@ -1159,6 +1369,7 @@ const EN_BUNDLE: TranslationBundle = {
     ghostsBeaten: 'Ghosts Beaten',
     eventsCleared: 'Starfalls Cleared',
     bossesDefeated: 'Alpha Bosses Defeated',
+    powerUps: 'Power-ups Found',
     biomesExplored: 'Biomes Explored',
     collectionTitle: 'Collection & Progress',
     skinsLabel: 'Skins',
@@ -1285,6 +1496,10 @@ const EN_BUNDLE: TranslationBundle = {
       name: 'Moss Hide',
       description: 'Ancient bark hide with blooming moss',
     },
+    'lagoon-scales': {
+      name: 'Lagoon Scales',
+      description: 'Reef turquoise with living coral plates',
+    },
   },
   hats: {
     none: {
@@ -1335,6 +1550,10 @@ const EN_BUNDLE: TranslationBundle = {
       name: 'Explorer Helmet',
       description: 'Sand-colored helmet for deep jungles',
     },
+    'diving-mask': {
+      name: 'Diving Mask',
+      description: 'Mask and snorkel, ready for the reef',
+    },
   },
   trails: {
     none: {
@@ -1364,6 +1583,10 @@ const EN_BUNDLE: TranslationBundle = {
     'firefly-glow': {
       name: 'Firefly Glow',
       description: 'Golden and lime fireflies in your wake',
+    },
+    'bubble-stream': {
+      name: 'Bubble Stream',
+      description: 'Air bubbles rising behind you',
     },
   },
   titles: {
@@ -1432,6 +1655,50 @@ const EN_BUNDLE: TranslationBundle = {
     'cosmetics-3': {
       name: 'Dressed to Dash',
       description: 'Unlock 3 extra skins, hats, or trails',
+    },
+    'stars-7': {
+      name: 'Stargazer',
+      description: 'Win 7 world stars',
+    },
+    'stars-21': {
+      name: 'Full Constellation',
+      description: 'Win every star of every world',
+    },
+    'streak-3': {
+      name: 'Regular Runner',
+      description: 'Play the daily run 3 days in a row',
+    },
+    'streak-7': {
+      name: 'Perfect Week',
+      description: 'Play the daily run 7 days in a row',
+    },
+    'daily-10': {
+      name: 'Daily Habit',
+      description: 'Finish 10 daily runs',
+    },
+    'boss-1': {
+      name: 'Alpha Tamer',
+      description: 'Defeat the Alpha Boss',
+    },
+    'frenzies-10': {
+      name: 'Storm Rider',
+      description: 'Survive 10 frenzies across runs',
+    },
+    'near-misses-100': {
+      name: 'Daredevil',
+      description: 'Graze 100 obstacles across runs',
+    },
+    'combo-10': {
+      name: 'Chain Reaction',
+      description: 'Reach a ×10 combo',
+    },
+    'relay-900': {
+      name: 'Globetrotter',
+      description: 'Score 900 in a single Tour du Monde',
+    },
+    'power-ups-20': {
+      name: 'Bubble Popper',
+      description: 'Pick up 20 power-ups on the track',
     },
   },
   questTitle: (q, worldName) => {

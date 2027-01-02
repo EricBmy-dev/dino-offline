@@ -12,6 +12,10 @@ export type RunModifierId =
   | 'chaos-waves'
   | 'hardcore-zero-error';
 
+/** Found on the track during a run. */
+export type PowerUpKind = 'shield' | TimedPowerUp;
+export type TimedPowerUp = 'slow-motion' | 'double-coins';
+
 /** What the tutorial asks for. 'go' announces the start of the real run. */
 export type TutorialPrompt = 'none' | 'jump' | 'duck' | 'go';
 
@@ -207,7 +211,8 @@ export type SkinId =
   | 'midnight-plum'
   | 'obsidian-ghost'
   | 'prismatic-gold'
-  | 'moss-hide';
+  | 'moss-hide'
+  | 'lagoon-scales';
 
 export type HatId =
   | 'none'
@@ -221,7 +226,8 @@ export type HatId =
   | 'crown'
   | 'wizard'
   | 'halo'
-  | 'explorer';
+  | 'explorer'
+  | 'diving-mask';
 
 export type TrailId =
   | 'none'
@@ -230,7 +236,8 @@ export type TrailId =
   | 'sakura-wind'
   | 'gold-glitter'
   | 'starlight-wake'
-  | 'firefly-glow';
+  | 'firefly-glow'
+  | 'bubble-stream';
 
 export interface CoinPickup {
   id: number;
@@ -239,6 +246,12 @@ export interface CoinPickup {
   radius: number;
   collected: boolean;
   bobOffset: number;
+}
+
+export interface PowerUp {
+  kind: PowerUpKind;
+  x: number;
+  y: number; // height above ground
 }
 
 export interface Particle {
@@ -252,7 +265,7 @@ export interface Particle {
   life: number;
   maxLife: number;
   color: string;
-  kind: 'dust' | 'ambient' | 'burst';
+  kind: 'dust' | 'ambient' | 'burst' | 'bubble';
   rotation: number;
   vRot: number;
 }
@@ -288,6 +301,9 @@ export interface RunStats {
   eventsCleared: number;
   bossesDefeated: number;
   modifiers: RunModifierId[];
+  powerUpsCollected: number;
+  /** Gives the same course again, null when it cannot be replayed */
+  courseSeed: number | null;
 }
 
 export type DailyQuestKind =
@@ -324,7 +340,18 @@ export type AchievementId =
   | 'all-worlds'
   | 'coins-50'
   | 'obstacles-150'
-  | 'cosmetics-3';
+  | 'cosmetics-3'
+  | 'stars-7'
+  | 'stars-21'
+  | 'streak-3'
+  | 'streak-7'
+  | 'daily-10'
+  | 'boss-1'
+  | 'frenzies-10'
+  | 'near-misses-100'
+  | 'combo-10'
+  | 'relay-900'
+  | 'power-ups-20';
 
 export interface AchievementProgress {
   unlocked: boolean;
@@ -381,6 +408,7 @@ export interface LifetimeStats {
   bestDailyScore: number;
   totalEventsCleared?: number;
   totalBossesDefeated?: number;
+  totalPowerUps?: number;
 }
 
 export interface SavedProgress {
@@ -395,6 +423,10 @@ export interface SavedProgress {
   musicVolume: number;
   effectsVolume: number;
   vibrationOn: boolean;
+  /** Fades the scenery and frames what must be avoided */
+  highContrast: boolean;
+  /** No shaking, flashes, weather or blinking during a run */
+  reducedEffects: boolean;
   tutorialDone: boolean;
   highScores: Record<WorldId, number>;
   relayHighScore: number;

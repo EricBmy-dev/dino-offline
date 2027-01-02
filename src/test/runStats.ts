@@ -22,6 +22,8 @@ export function makeRunStats(overrides: Partial<RunStats> = {}): RunStats {
     eventsCleared: 0,
     bossesDefeated: 0,
     modifiers: [],
+    powerUpsCollected: 0,
+    courseSeed: 1234,
     ...overrides,
   };
 }

@@ -9,6 +9,7 @@ import {
   User,
   Calendar,
   Download,
+  Dumbbell,
   Settings,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ interface LobbyOverlayProps {
   onSelectWorld: (worldId: WorldId) => void;
   onStartRun: () => void;
   onOpenModifiers: () => void;
+  onOpenPractice: () => void;
   onOpenCustomize: () => void;
   onOpenQuests: () => void;
   onOpenProfile: () => void;
@@ -51,6 +53,7 @@ export function LobbyOverlay({
   onSelectWorld,
   onStartRun,
   onOpenModifiers,
+  onOpenPractice,
   onOpenCustomize,
   onOpenQuests,
   onOpenProfile,
@@ -485,7 +488,7 @@ export function LobbyOverlay({
           <button
             type="button"
             onClick={onStartRun}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-[44px] px-2.5 min-[400px]:px-5 sm:px-7 py-2.5 rounded-lg font-display text-sm sm:text-base min-[400px]:tracking-wide transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[46px] sm:min-h-[44px] px-2.5 min-[414px]:px-5 sm:px-7 py-2.5 rounded-lg font-display text-sm sm:text-base min-[414px]:tracking-wide transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: p.uiAccent,
               color: p.uiAccentText,
@@ -498,7 +501,7 @@ export function LobbyOverlay({
           <button
             type="button"
             onClick={onOpenModifiers}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[46px] sm:min-h-[44px] px-2 min-[400px]:px-3 sm:px-4 py-2 rounded-lg border text-xs font-semibold transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[46px] min-h-[46px] sm:min-h-[44px] px-2 min-[414px]:px-3 sm:px-4 py-2 rounded-lg border text-xs font-semibold transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: p.uiSurface,
               borderColor: modifierBonusPct > 0 ? '#F59E0B' : p.uiSurfaceBorder,
@@ -506,10 +509,10 @@ export function LobbyOverlay({
             }}
           >
             <SlidersHorizontal
-              className={`w-3.5 h-3.5 shrink-0 ${modifierBonusPct > 0 ? '' : 'max-[359px]:hidden'}`}
+              className="w-3.5 h-3.5 shrink-0"
               style={{ color: modifierBonusPct > 0 ? '#F59E0B' : p.uiAccent }}
             />
-            <span className={modifierBonusPct > 0 ? 'hidden sm:inline' : ''}>
+            <span className={modifierBonusPct > 0 ? 'max-sm:sr-only' : 'max-[389px]:sr-only'}>
               {t.lobby.modifiersBtn}
             </span>
             {modifierBonusPct > 0 && (
@@ -517,6 +520,22 @@ export function LobbyOverlay({
                 +{modifierBonusPct}%
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPractice}
+            aria-label={t.lobby.practiceBtn}
+            title={t.lobby.practiceBtn}
+            className="inline-flex items-center justify-center gap-1.5 min-w-[46px] min-h-[46px] sm:min-h-[44px] px-2 sm:px-4 py-2 rounded-lg border text-xs font-semibold transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor: p.uiSurface,
+              borderColor: p.uiSurfaceBorder,
+              color: p.uiText,
+            }}
+          >
+            <Dumbbell className="w-4 h-4 shrink-0" style={{ color: p.uiAccent }} />
+            <span className="hidden sm:inline">{t.lobby.practiceBtn}</span>
           </button>
         </div>
 

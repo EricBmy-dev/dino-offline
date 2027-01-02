@@ -1,11 +1,14 @@
 import { ReactNode } from 'react';
-import { GraduationCap, Music, Vibrate, Volume2, X } from 'lucide-react';
+import { Contrast, GraduationCap, Music, Vibrate, Volume2, X, ZapOff } from 'lucide-react';
 import { haptics } from '../game/haptics';
 import { getTranslations } from '../game/i18n';
 import { SavedProgress, WorldConfig } from '../game/types';
 
 export type SettingsPatch = Partial<
-  Pick<SavedProgress, 'muted' | 'musicVolume' | 'effectsVolume' | 'vibrationOn'>
+  Pick<
+    SavedProgress,
+    'muted' | 'musicVolume' | 'effectsVolume' | 'vibrationOn' | 'highContrast' | 'reducedEffects'
+  >
 >;
 
 interface SettingsProps {
@@ -63,12 +66,14 @@ function VolumeSlider({
 function Switch({
   icon,
   label,
+  hint,
   checked,
   world,
   onToggle,
 }: {
   icon: ReactNode;
   label: string;
+  hint?: string;
   checked: boolean;
   world: WorldConfig;
   onToggle: () => void;
@@ -83,9 +88,16 @@ function Switch({
       className="w-full min-h-[44px] inline-flex items-center gap-2.5 font-medium text-sm cursor-pointer"
     >
       {icon}
-      <span className="flex-1 text-left">{label}</span>
+      <span className="flex-1 text-left">
+        {label}
+        {hint && (
+          <span className="block text-xs font-normal leading-snug" style={{ color: p.uiMuted }}>
+            {hint}
+          </span>
+        )}
+      </span>
       <span
-        className="w-9 h-5 rounded-full p-0.5 transition-colors duration-150"
+        className="shrink-0 w-9 h-5 rounded-full p-0.5 transition-colors duration-150"
         style={{ backgroundColor: checked ? p.uiAccent : p.uiSurfaceBorder }}
         aria-hidden="true"
       >
@@ -148,7 +160,7 @@ export function SettingsModal({
   onReplayTutorial,
   onClose,
 }: SettingsProps & { onReplayTutorial: () => void; onClose: () => void }) {
-  const { language, muted } = progress;
+  const { language, muted, highContrast, reducedEffects } = progress;
   const p = world.palette;
   const t = getTranslations(language);
 
@@ -188,6 +200,33 @@ export function SettingsModal({
           </div>
 
           <SettingsControls progress={progress} world={world} onChange={onChange} />
+
+          <section>
+            <h3 className="mb-1.5 text-xs font-semibold" style={{ color: p.uiMuted }}>
+              {t.settings.accessibility}
+            </h3>
+            <div
+              className="rounded-lg border px-3.5 py-1.5 flex flex-col gap-2"
+              style={{ borderColor: p.uiSurfaceBorder }}
+            >
+              <Switch
+                icon={<Contrast className="w-4 h-4 shrink-0" style={{ color: p.uiAccent }} />}
+                label={t.settings.highContrast}
+                hint={t.settings.highContrastHint}
+                checked={highContrast}
+                world={world}
+                onToggle={() => onChange({ highContrast: !highContrast })}
+              />
+              <Switch
+                icon={<ZapOff className="w-4 h-4 shrink-0" style={{ color: p.uiAccent }} />}
+                label={t.settings.reducedEffects}
+                hint={t.settings.reducedEffectsHint}
+                checked={reducedEffects}
+                world={world}
+                onToggle={() => onChange({ reducedEffects: !reducedEffects })}
+              />
+            </div>
+          </section>
 
           <button
             type="button"

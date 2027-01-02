@@ -1,4 +1,5 @@
 import { TRAIL_MAP } from '../cosmetics';
+import { Particle } from '../types';
 import { EngineState } from './state';
 
 export function spawnCallout(s: EngineState, text: string, x: number, y: number, color: string) {
@@ -22,7 +23,7 @@ export function spawnParticle(
   size: number,
   maxLife: number,
   color: string,
-  kind: 'dust' | 'ambient' | 'burst',
+  kind: Particle['kind'],
   vRot = 0,
 ) {
   for (let i = 0; i < s.particles.length; i++) {
@@ -97,7 +98,7 @@ export function spawnTrailParticle(s: EngineState, activeSpeed: number) {
       3 + Math.random() * 2.5,
       0.3 + Math.random() * 0.16,
       k === 0 ? trail.colorPrimary : trail.colorSecondary,
-      'dust',
+      trail.round ? 'bubble' : 'dust',
       (Math.random() - 0.5) * 6,
     );
   }

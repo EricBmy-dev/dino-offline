@@ -97,7 +97,8 @@ export function shatterShield(s: EngineState, cx: number, cy: number) {
 
 export function triggerCollision(s: EngineState) {
   s.dino.isDead = true;
-  s.hitstopTimer = 0.065;
+  // In training the next try follows at once: leave time to see what happened
+  s.hitstopTimer = s.steadySpeed > 0 ? 0.5 : 0.065;
   s.shakeTimer = 0.32;
   s.shakeIntensity = 9;
   s.flashAlpha = 0.36;

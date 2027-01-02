@@ -1,3 +1,4 @@
+import { countStars, TOTAL_STARS } from './stars';
 import {
   AchievementId,
   AchievementProgress,
@@ -6,11 +7,24 @@ import {
   HatId,
   LifetimeStats,
   RunStats,
+  SavedProgress,
   SkinId,
   TrailId,
   WorldId,
 } from './types';
 import { WORLD_MAP, WORLDS } from './worlds';
+
+/** Everything the achievements look at. */
+export type AchievementSource = Pick<
+  SavedProgress,
+  | 'lifetimeStats'
+  | 'totalRuns'
+  | 'unlockedSkins'
+  | 'unlockedHats'
+  | 'unlockedTrails'
+  | 'worldStars'
+  | 'dailyStreak'
+>;
 
 export interface AchievementDef {
   id: AchievementId;
@@ -18,7 +32,7 @@ export interface AchievementDef {
   description: string;
   target: number;
   reward: number;
-  getValue: (stats: LifetimeStats, totalRuns: number, cosmeticCount: number) => number;
+  getValue: (progress: AchievementSource) => number;
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
@@ -28,7 +42,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Complete your first run in any world',
     target: 1,
     reward: 10,
-    getValue: (_stats, totalRuns) => totalRuns,
+    getValue: ({ totalRuns }) => totalRuns,
   },
   {
     id: 'score-100',
@@ -36,7 +50,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Reach a score of 100 in a single run',
     target: 100,
     reward: 15,
-    getValue: (stats) => stats.bestSingleScore,
+    getValue: ({ lifetimeStats }) => lifetimeStats.bestSingleScore,
   },
   {
     id: 'score-500',
@@ -44,7 +58,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Reach a score of 500 in a single run',
     target: 500,
     reward: 35,
-    getValue: (stats) => stats.bestSingleScore,
+    getValue: ({ lifetimeStats }) => lifetimeStats.bestSingleScore,
   },
   {
     id: 'score-1000',
@@ -52,7 +66,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Reach a score of 1,000 in a single run',
     target: 1000,
     reward: 65,
-    getValue: (stats) => stats.bestSingleScore,
+    getValue: ({ lifetimeStats }) => lifetimeStats.bestSingleScore,
   },
   {
     id: 'all-worlds',
@@ -60,7 +74,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Complete at least one run in every world',
     target: WORLDS.length,
     reward: 40,
-    getValue: (stats) => stats.worldsPlayed.length,
+    getValue: ({ lifetimeStats }) => lifetimeStats.worldsPlayed.length,
   },
   {
     id: 'coins-50',
@@ -68,7 +82,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Pick up 50 coins directly on the track',
     target: 50,
     reward: 25,
-    getValue: (stats) => stats.totalTrackCoins,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalTrackCoins,
   },
   {
     id: 'obstacles-150',
@@ -76,7 +90,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Clear 150 total obstacles across runs',
     target: 150,
     reward: 30,
-    getValue: (stats) => stats.totalObstaclesCleared,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalObstaclesCleared,
   },
   {
     id: 'cosmetics-3',
@@ -84,7 +98,100 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Unlock 3 extra skins or hats',
     target: 3,
     reward: 30,
-    getValue: (_stats, _totalRuns, cosmeticCount) => cosmeticCount,
+    getValue: (progress) =>
+      getUnlockedCosmeticCount(
+        progress.unlockedSkins,
+        progress.unlockedHats,
+        progress.unlockedTrails
+      ),
+  },
+  {
+    id: 'stars-7',
+    title: 'Stargazer',
+    description: 'Win 7 world stars',
+    target: 7,
+    reward: 40,
+    getValue: ({ worldStars }) => countStars(worldStars),
+  },
+  {
+    id: 'stars-21',
+    title: 'Full Constellation',
+    description: 'Win every world star',
+    target: TOTAL_STARS,
+    reward: 150,
+    getValue: ({ worldStars }) => countStars(worldStars),
+  },
+  {
+    id: 'streak-3',
+    title: 'Regular Runner',
+    description: 'Play the daily run 3 days in a row',
+    target: 3,
+    reward: 25,
+    getValue: ({ dailyStreak }) => dailyStreak.best,
+  },
+  {
+    id: 'streak-7',
+    title: 'Full Week',
+    description: 'Play the daily run 7 days in a row',
+    target: 7,
+    reward: 60,
+    getValue: ({ dailyStreak }) => dailyStreak.best,
+  },
+  {
+    id: 'daily-10',
+    title: 'Daily Habit',
+    description: 'Finish 10 daily runs',
+    target: 10,
+    reward: 30,
+    getValue: ({ lifetimeStats }) => lifetimeStats.dailyRuns,
+  },
+  {
+    id: 'boss-1',
+    title: 'Alpha Tamer',
+    description: 'Defeat the Alpha Boss',
+    target: 1,
+    reward: 70,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalBossesDefeated ?? 0,
+  },
+  {
+    id: 'frenzies-10',
+    title: 'Storm Rider',
+    description: 'Survive 10 frenzies across runs',
+    target: 10,
+    reward: 45,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalFrenziesCleared,
+  },
+  {
+    id: 'near-misses-100',
+    title: 'Daredevil',
+    description: 'Graze 100 obstacles across runs',
+    target: 100,
+    reward: 35,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalNearMisses,
+  },
+  {
+    id: 'combo-10',
+    title: 'Chain Reaction',
+    description: 'Reach a ×10 combo',
+    target: 10,
+    reward: 50,
+    getValue: ({ lifetimeStats }) => lifetimeStats.bestCombo,
+  },
+  {
+    id: 'relay-900',
+    title: 'Globetrotter',
+    description: 'Score 900 in a single Tour du Monde',
+    target: 900,
+    reward: 50,
+    getValue: ({ lifetimeStats }) => lifetimeStats.bestRelayScore,
+  },
+  {
+    id: 'power-ups-20',
+    title: 'Bubble Popper',
+    description: 'Pick up 20 power-ups on the track',
+    target: 20,
+    reward: 30,
+    getValue: ({ lifetimeStats }) => lifetimeStats.totalPowerUps ?? 0,
   },
 ];
 
@@ -194,16 +301,9 @@ export function createDailyState(dateKey: string = getTodayDateKey()): DailyQues
 }
 
 export function createDefaultAchievements(): Record<AchievementId, AchievementProgress> {
-  return {
-    'first-run': { unlocked: false, claimed: false },
-    'score-100': { unlocked: false, claimed: false },
-    'score-500': { unlocked: false, claimed: false },
-    'score-1000': { unlocked: false, claimed: false },
-    'all-worlds': { unlocked: false, claimed: false },
-    'coins-50': { unlocked: false, claimed: false },
-    'obstacles-150': { unlocked: false, claimed: false },
-    'cosmetics-3': { unlocked: false, claimed: false },
-  };
+  return Object.fromEntries(
+    ACHIEVEMENTS.map(({ id }) => [id, { unlocked: false, claimed: false }])
+  ) as Record<AchievementId, AchievementProgress>;
 }
 
 export function createDefaultWorldRuns(): Record<WorldId, number> {
@@ -239,6 +339,7 @@ export function createDefaultLifetimeStats(): LifetimeStats {
     bestDailyScore: 0,
     totalEventsCleared: 0,
     totalBossesDefeated: 0,
+    totalPowerUps: 0,
   };
 }
 
@@ -271,59 +372,30 @@ export function getUnlockedCosmeticCount(
   return extraSkins + extraHats + extraTrails;
 }
 
+/** Unlocks the achievements whose target is reached. */
 export function evaluateAchievements(
-  current: Record<AchievementId, AchievementProgress>,
-  stats: LifetimeStats,
-  totalRuns: number,
-  unlockedSkins: SkinId[],
-  unlockedHats: HatId[],
-  unlockedTrails: TrailId[] = []
-): { next: Record<AchievementId, AchievementProgress>; newlyUnlockedCount: number } {
-  const cosmeticCount = getUnlockedCosmeticCount(unlockedSkins, unlockedHats, unlockedTrails);
-  const next = { ...current };
-  let newlyUnlockedCount = 0;
-
-  for (const def of ACHIEVEMENTS) {
-    const prev = next[def.id] ?? { unlocked: false, claimed: false };
-    const val = def.getValue(stats, totalRuns, cosmeticCount);
-    const shouldUnlock = prev.unlocked || val >= def.target;
-    if (shouldUnlock && !prev.unlocked) {
-      newlyUnlockedCount += 1;
-    }
-    next[def.id] = {
-      unlocked: shouldUnlock,
-      claimed: prev.claimed,
-    };
-  }
-
-  return { next, newlyUnlockedCount };
+  progress: AchievementSource & Pick<SavedProgress, 'achievements'>
+): Record<AchievementId, AchievementProgress> {
+  return Object.fromEntries(
+    ACHIEVEMENTS.map(({ id, target, getValue }) => {
+      const { unlocked = false, claimed = false } = progress.achievements[id] ?? {};
+      return [id, { unlocked: unlocked || getValue(progress) >= target, claimed }];
+    })
+  ) as Record<AchievementId, AchievementProgress>;
 }
 
 export function applyRunToQuestsAndStats(
   dailyState: DailyQuestState,
   lifetimeStats: LifetimeStats,
-  achievements: Record<AchievementId, AchievementProgress>,
-  stats: RunStats,
-  totalRunsAfter: number,
-  unlockedSkins: SkinId[],
-  unlockedHats: HatId[],
-  unlockedTrails: TrailId[] = []
-): {
-  nextDaily: DailyQuestState;
-  nextLifetime: LifetimeStats;
-  nextAchievements: Record<AchievementId, AchievementProgress>;
-  newlyCompletedCount: number;
-} {
+  stats: RunStats
+): { nextDaily: DailyQuestState; nextLifetime: LifetimeStats } {
   const currentDaily = ensureCurrentDailyState(dailyState);
   // A relay run goes through several worlds
   const worldsToday = Array.from(
     new Set([...currentDaily.worldsPlayedToday, ...stats.worldsVisited])
   );
 
-  let newlyCompletedCount = 0;
-
   const nextQuests = currentDaily.quests.map((q) => {
-    const wasDone = q.progress >= q.target;
     let nextProgress = q.progress;
 
     switch (q.kind) {
@@ -349,15 +421,7 @@ export function applyRunToQuestsAndStats(
         break;
     }
 
-    const clamped = Math.min(q.target, nextProgress);
-    if (!wasDone && clamped >= q.target) {
-      newlyCompletedCount += 1;
-    }
-
-    return {
-      ...q,
-      progress: clamped,
-    };
+    return { ...q, progress: Math.min(q.target, nextProgress) };
   });
 
   const nextDaily: DailyQuestState = {
@@ -405,24 +469,10 @@ export function applyRunToQuestsAndStats(
     ),
     totalEventsCleared: (lifetimeStats.totalEventsCleared ?? 0) + stats.eventsCleared,
     totalBossesDefeated: (lifetimeStats.totalBossesDefeated ?? 0) + stats.bossesDefeated,
+    totalPowerUps: (lifetimeStats.totalPowerUps ?? 0) + stats.powerUpsCollected,
   };
 
-  const achResult = evaluateAchievements(
-    achievements,
-    nextLifetime,
-    totalRunsAfter,
-    unlockedSkins,
-    unlockedHats,
-    unlockedTrails
-  );
-  newlyCompletedCount += achResult.newlyUnlockedCount;
-
-  return {
-    nextDaily,
-    nextLifetime,
-    nextAchievements: achResult.next,
-    newlyCompletedCount,
-  };
+  return { nextDaily, nextLifetime };
 }
 
 export function countReadyRewards(

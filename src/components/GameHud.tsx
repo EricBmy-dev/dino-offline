@@ -3,11 +3,14 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Coins,
   Flame,
+  Hourglass,
   Pause,
   Shield,
   Skull,
   Sparkles,
+  Swords,
   Volume2,
   VolumeX,
   Wind,
@@ -26,6 +29,10 @@ interface GameHudProps {
   world: WorldConfig;
   highScore: number;
   activeModifiers: RunModifierId[];
+  /** Replaces the name of the mode, for the training and the challenges */
+  tag?: string | null;
+  /** Score of the friend to beat */
+  target?: number;
   muted: boolean;
   onPause: () => void;
   onToggleMute: () => void;
@@ -49,11 +56,12 @@ const GOLD = '#FACC15';
 const RED = '#EF4444';
 
 /** Mode, world, speed and tier. Phones only show the mode and the speed. */
-function RunStatus({ hud, mode, world, t }: HudPartProps & { mode: GameMode }) {
+function RunStatus({ hud, mode, tag, world, t }: HudPartProps & { mode: GameMode; tag?: string | null }) {
   const speed = useHud(hud, (s) => s.speedMultiplier.toFixed(1));
   const tier = useHud(hud, (s) => s.difficultyTier);
   const p = world.palette;
-  const modeTag = mode === 'relay' ? t.hud.relayTag : mode === 'daily' ? t.hud.dailyTag : null;
+  const modeTag =
+    tag ?? (mode === 'relay' ? t.hud.relayTag : mode === 'daily' ? t.hud.dailyTag : null);
   const separator = (
     <span className="mx-1.5" aria-hidden="true">
       ·
@@ -267,6 +275,38 @@ function SpecialEventAlert({ hud, world, t }: HudPartProps) {
   );
 }
 
+function PowerUpAlert({ hud, world, t }: HudPartProps) {
+  const kind = useHud(hud, (s) => s.powerUp);
+  if (kind === 'none') return null;
+  const Icon = kind === 'slow-motion' ? Hourglass : Coins;
+  return (
+    <TimedAlert
+      hud={hud}
+      world={world}
+      color={kind === 'slow-motion' ? '#8B5CF6' : GOLD}
+      icon={<Icon className="w-3.5 h-3.5 shrink-0" />}
+      text={t.hud.powerUps[kind]}
+      timeLeft={(s) => s.powerUpTimerRatio}
+    />
+  );
+}
+
+function ChallengeTarget({ hud, world, t, target }: HudPartProps & { target: number }) {
+  const beaten = useHud(hud, (s) => s.score > target);
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-xs font-mono font-bold tabular-nums"
+      style={{ color: beaten ? '#22C55E' : world.palette.uiAccent }}
+    >
+      <Swords className="w-3.5 h-3.5 shrink-0" />
+      <span>
+        {t.challenge.toBeat} {target}
+        {beaten && ' ✓'}
+      </span>
+    </span>
+  );
+}
+
 function HazardAlert({ hud, world, t }: HudPartProps) {
   const alert = useHud(hud, (s) => s.hazardAlert);
   if (alert === 'none') return null;
@@ -355,6 +395,8 @@ export function GameHud({
   world,
   highScore,
   activeModifiers,
+  tag,
+  target,
   muted,
   onPause,
   onToggleMute,
@@ -402,7 +444,7 @@ export function GameHud({
               {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
 
-            <RunStatus hud={hud} mode={mode} world={world} t={t} />
+            <RunStatus hud={hud} mode={mode} tag={tag} world={world} t={t} />
             <ShieldBadge hud={hud} t={t} />
           </div>
 
@@ -411,6 +453,10 @@ export function GameHud({
 
         {/* Second row for passing alerts, so that narrow screens are not crowded */}
         <div className="mt-2 empty:hidden flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {target !== undefined && (
+            <ChallengeTarget hud={hud} world={world} t={t} target={target} />
+          )}
+          <PowerUpAlert hud={hud} world={world} t={t} />
           <ComboAlert hud={hud} world={world} t={t} />
           <FrenzyAlert hud={hud} world={world} t={t} />
           <SpecialEventAlert hud={hud} world={world} t={t} />

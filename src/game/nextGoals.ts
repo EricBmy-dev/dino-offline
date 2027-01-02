@@ -1,5 +1,5 @@
 import { getRecord } from './progress';
-import { ACHIEVEMENTS, getUnlockedCosmeticCount } from './quests';
+import { ACHIEVEMENTS } from './quests';
 import { getStars, STAR_GOALS } from './stars';
 import { AchievementId, DailyQuestProgress, RunStats, SavedProgress } from './types';
 
@@ -39,14 +39,9 @@ export function getNextGoals(progress: SavedProgress, stats: RunStats, limit = 2
     if (ratio > 0 && ratio < 1) goals.push({ kind: 'quest', quest, ratio });
   }
 
-  const cosmetics = getUnlockedCosmeticCount(
-    progress.unlockedSkins,
-    progress.unlockedHats,
-    progress.unlockedTrails
-  );
   for (const { id, target, getValue } of ACHIEVEMENTS) {
     if (progress.achievements[id]?.unlocked) continue;
-    const value = getValue(progress.lifetimeStats, progress.totalRuns, cosmetics);
+    const value = getValue(progress);
     if (value > 0 && value < target) {
       goals.push({ kind: 'achievement', id, value, target, ratio: value / target });
     }

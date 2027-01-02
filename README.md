@@ -12,6 +12,10 @@ sur l'appareil. Après une première visite, le jeu se lance sans connexion.
 - La première course apprend à sauter et à se baisser (à revoir dans Réglages).
 - Chaque monde a trois étoiles à gagner en Biome Libre.
 - Le premier défi du jour rapporte des pièces, et davantage chaque jour de suite.
+- En course, des bulles donnent un bouclier, un ralenti ou des pièces doublées.
+- « Partager » crée une image du score, et un lien pour défier un ami sur le même parcours.
+- L'entraînement fait courir à vitesse constante et relance la course après chaque chute.
+- Réglages > Accessibilité : obstacles contrastés, et moins d'effets à l'écran.
 - Volumes de la musique et des bruitages, et vibrations (Android) dans Réglages ou en pause.
 
 ## En images
@@ -26,6 +30,7 @@ Sur téléphone :
   <img src="docs/mobile-accueil.png" width="230" alt="Accueil sur téléphone" />
   <img src="docs/tutoriel.gif" width="230" alt="Tutoriel : sauter puis se baisser" />
   <img src="docs/mobile-fin.png" width="230" alt="Écran de fin avec les prochains objectifs" />
+  <img src="docs/score.png" width="230" alt="Image de score à partager" />
 </p>
 
 ## Installer le jeu
@@ -52,12 +57,16 @@ npm run dev
 
 ## Commandes en jeu
 
-| Action         | Clavier              | Tactile                   |
-| -------------- | -------------------- | ------------------------- |
-| Sauter         | Espace, ↑ ou W       | Toucher l'écran, « Sauter » |
-| Se baisser     | ↓ ou S               | « Baisser »               |
-| Pause          | Échap ou P           | Bouton pause              |
-| Changer de monde (accueil) | ← → ou A D | Toucher un monde          |
+| Action | Clavier | Tactile | Manette |
+| --- | --- | --- | --- |
+| Sauter | Espace, ↑ ou W | Toucher l'écran, « Sauter » | A ou haut |
+| Se baisser | ↓ ou S | « Baisser » | B, gâchette ou bas |
+| Pause | Échap ou P | Bouton pause | Start |
+| Lancer, rejouer | Espace ou Entrée | Bouton | A |
+| Changer de monde (accueil) | ← → ou A D | Toucher un monde | Gauche, droite |
+
+À la manette, B ferme une fenêtre ou ramène à l'accueil. Les fenêtres (boutique, réglages…) se
+parcourent au clavier, à la souris ou au doigt.
 
 ## Publier
 
@@ -75,8 +84,10 @@ Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accuei
   dangers, frénésie, boss…).
 - `src/game/` : le reste des règles, en fonctions pures : records et fin de course (`progress.ts`),
   étoiles (`stars.ts`), série et historique du défi du jour (`daily.ts`), objectifs de l'écran de fin
-  (`nextGoals.ts`), boutique et récompenses (`shop.ts`), quêtes, titres, sauvegarde, textes FR/EN.
-- `src/hooks/` : la progression du joueur (`useProgress`) et le clavier (`useKeyboardControls`).
+  (`nextGoals.ts`), liens de défi (`challenge.ts`), entraînement et défi en cours (`session.ts`),
+  image de score (`scoreImage.ts`), boutique et récompenses (`shop.ts`), quêtes, titres, sauvegarde, textes FR/EN.
+- `src/hooks/` : la progression du joueur (`useProgress`), le clavier (`useKeyboardControls`) et la
+  manette (`useGamepadControls`).
 - `pwa/` : le mode hors ligne (`sw.js` est généré au build) ; `src/pwa.ts` gère l'installation et les
   mises à jour.
 - `src/components/` : les écrans. `src/App.tsx` relie le tout.
@@ -92,7 +103,11 @@ Chez les joueurs, la nouvelle version se télécharge en arrière-plan. L'accuei
 - La simulation avance toujours par pas de 1/60 s, et la caméra montre la même distance devant le
   dino sur tous les écrans : la difficulté ne dépend ni de l'appareil ni de son affichage.
 - Dans le moteur, tout hasard qui change le parcours passe par `state.rand(...)`, jamais par
-  `Math.random()`. Sinon le défi du jour ne serait plus le même pour tous.
+  `Math.random()`. Sinon le défi du jour ne serait plus le même pour tous, ni celui envoyé à un ami.
+  Pour la même raison, le parcours ne dépend jamais de ce que fait le joueur : le ralenti, par
+  exemple, ralentit l'horloge de toute la simulation.
+- Si une modification change le parcours obtenu avec une même graine, augmenter `COURSE_VERSION`
+  dans `challenge.ts` : les anciens liens sont alors refusés au lieu d'être faussés.
 - Ce qui change sans arrêt pendant une course (score, combo, chronos) passe par `game/hud.ts` et
   non par l'état de `App`, pour ne pas redessiner toute l'interface à chaque image.
 - Rien ne doit être chargé depuis un autre site, sinon le jeu ne marche plus hors ligne. L'adresse

@@ -9,6 +9,7 @@ import {
   HazardAlertKind,
   Obstacle,
   Particle,
+  PowerUp,
   SceneryProp,
   SkinId,
   SpecialEventStatus,
@@ -857,9 +858,103 @@ function drawDinoHat(
       ctx.fillRect(hx + 8.5, hy - 11, 3, 3);
       break;
     }
+    case 'diving-mask': {
+      // Strap, glass over the eye, then the snorkel behind the head
+      ctx.fillStyle = colors.primary;
+      ctx.fillRect(hx - 1, hy + 7, 6, 3);
+      ctx.fillRect(hx - 3, hy - 10, 3, 20);
+      ctx.fillRect(hx - 3, hy + 8, 6, 3);
+      ctx.fillStyle = colors.accent;
+      ctx.fillRect(hx - 3, hy - 13, 3, 5);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.4)';
+      ctx.fillRect(hx + 4, hy + 3, 12, 9);
+      ctx.strokeStyle = colors.primary;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(hx + 4, hy + 3, 12, 9);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(hx + 12, hy + 5, 2, 3);
+      break;
+    }
     default:
       break;
   }
+}
+
+/** A red frame on a grey plate around something to avoid, for the high contrast option. */
+export function drawDangerPlate(
+  ctx: CanvasRenderingContext2D,
+  item: { x: number; y: number; width: number; height: number },
+  groundY: number
+) {
+  const pad = 5;
+  const x = item.x - pad;
+  const y = groundY - item.y - item.height - pad;
+  const width = item.width + pad * 2;
+  const height = item.height + pad * (item.y > 0 ? 2 : 1);
+  ctx.save();
+  // Light enough for dark obstacles, dark enough for white ones
+  ctx.fillStyle = '#B8BEC7';
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 7;
+  ctx.strokeRect(x, y, width, height);
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeStyle = '#FF2D2D';
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(x, y, width, height);
+  ctx.restore();
+}
+
+/** A bubble with a symbol without any writing: it is mirrored on the ceiling. */
+export function drawPowerUp(
+  ctx: CanvasRenderingContext2D,
+  item: PowerUp,
+  color: string,
+  groundY: number,
+  timeSec: number
+) {
+  ctx.save();
+  ctx.translate(item.x, groundY - item.y + Math.sin(timeSec * 4) * 3);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (item.kind === 'shield') {
+    ctx.moveTo(-7, -6);
+    ctx.lineTo(0, -9);
+    ctx.lineTo(7, -6);
+    ctx.lineTo(6, 3);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(-6, 3);
+    ctx.closePath();
+    ctx.fill();
+  } else if (item.kind === 'slow-motion') {
+    // Hourglass
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(6, -8);
+    ctx.lineTo(-6, 8);
+    ctx.lineTo(6, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-8, -9, 16, 2.5);
+    ctx.fillRect(-8, 7, 16, 2.5);
+  } else {
+    ctx.arc(-3.5, 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(4, -2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(4, -2, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 export function drawCoin(
@@ -1404,6 +1499,15 @@ export function drawParticles(
     ctx.globalAlpha = Math.max(0, pt.alpha);
     ctx.translate(pt.x, pt.y);
     if (pt.rotation !== 0) ctx.rotate(pt.rotation);
+    if (pt.kind === 'bubble') {
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, pt.size * 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
     ctx.fillStyle = pt.color;
     ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size * (pt.kind === 'ambient' ? 0.75 : 1));
     ctx.restore();

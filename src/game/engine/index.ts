@@ -1,2 +1,3 @@
 export { DinoEngine } from './DinoEngine';
-export type { EngineCallbacks, EngineLocalizedLabels } from './state';
+export { createInitialDino } from './state';
+export type { CourseSettings, EngineCallbacks, EngineLocalizedLabels } from './state';

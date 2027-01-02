@@ -68,6 +68,8 @@ export function createDefaultProgress(): SavedProgress {
     musicVolume: 1,
     effectsVolume: 1,
     vibrationOn: true,
+    highContrast: false,
+    reducedEffects: prefersReducedMotion(),
     tutorialDone: false,
     highScores: { ...DEFAULT_HIGH_SCORES },
     relayHighScore: 0,
@@ -100,6 +102,11 @@ export function createDefaultProgress(): SavedProgress {
     lifetimeStats: createDefaultLifetimeStats(),
     achievements: createDefaultAchievements(),
   };
+}
+
+/** What the player already asked of the whole device. */
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
 function sanitizeScoreMap(raw: unknown): Partial<Record<string, number>> {
@@ -366,20 +373,25 @@ export function hydrateProgress(
       typeof parsedLife?.totalBossesDefeated === 'number' && parsedLife.totalBossesDefeated >= 0
         ? parsedLife.totalBossesDefeated
         : 0,
+    totalPowerUps: isCount(parsedLife?.totalPowerUps) ? parsedLife.totalPowerUps : 0,
   };
 
   const baseAch = {
     ...createDefaultAchievements(),
     ...(parsed.achievements ?? {}),
   };
-  const achEvaluated = evaluateAchievements(
-    baseAch,
+  const worldStars = sanitizeStars(parsed.worldStars);
+  const dailyStreak = sanitizeStreak(parsed.dailyStreak);
+  const achievements = evaluateAchievements({
+    achievements: baseAch,
     lifetimeStats,
     totalRuns,
     unlockedSkins,
     unlockedHats,
-    unlockedTrails
-  );
+    unlockedTrails,
+    worldStars,
+    dailyStreak,
+  });
 
   const unlockedTitles = evaluateUnlockedTitles(
     Array.isArray(parsed.unlockedTitles) ? parsed.unlockedTitles : [],
@@ -429,14 +441,16 @@ export function hydrateProgress(
     ),
     effectsVolume: sanitizeVolume(parsed.effectsVolume, 1),
     vibrationOn: parsed.vibrationOn !== false,
+    highContrast: parsed.highContrast === true,
+    reducedEffects: parsed.reducedEffects ?? prefersReducedMotion(),
     // Whoever has already played knows how to jump
     tutorialDone: parsed.tutorialDone ?? totalRuns > 0,
     highScores,
     relayHighScore,
     dailyChallenge,
-    dailyStreak: sanitizeStreak(parsed.dailyStreak),
+    dailyStreak,
     dailyHistory: sanitizeHistory(parsed.dailyHistory),
-    worldStars: sanitizeStars(parsed.worldStars),
+    worldStars,
     modifiedScores,
     ghostRuns,
     totalRuns,
@@ -456,7 +470,7 @@ export function hydrateProgress(
     headStartCharges,
     dailyState: ensureCurrentDailyState(parsed.dailyState),
     lifetimeStats,
-    achievements: achEvaluated.next,
+    achievements,
   };
 }
 

@@ -28,6 +28,8 @@ export interface DinoTrailConfig {
   cost: number;
   colorPrimary: string;
   colorSecondary: string;
+  /** Bubbles instead of square dust */
+  round?: boolean;
 }
 
 export const DINO_SKINS: DinoSkinConfig[] = [
@@ -131,6 +133,15 @@ export const DINO_SKINS: DinoSkinConfig[] = [
     accent: '#84CC16',
     eye: '#FEF9C3',
   },
+  {
+    id: 'lagoon-scales',
+    name: 'Lagoon Scales',
+    description: 'Turquoise scales with living coral plates',
+    cost: 72,
+    primary: '#0F8B8D',
+    accent: '#FF7F6B',
+    eye: '#F0FDFA',
+  },
 ];
 
 export const DINO_HATS: DinoHatConfig[] = [
@@ -230,6 +241,14 @@ export const DINO_HATS: DinoHatConfig[] = [
     swatchPrimary: '#D6B97B',
     swatchAccent: '#7C4A21',
   },
+  {
+    id: 'diving-mask',
+    name: 'Diving Mask',
+    description: 'Mask and snorkel, ready for the reef',
+    cost: 36,
+    swatchPrimary: '#F97316',
+    swatchAccent: '#FDE047',
+  },
 ];
 
 export const DINO_TRAILS: DinoTrailConfig[] = [
@@ -288,6 +307,15 @@ export const DINO_TRAILS: DinoTrailConfig[] = [
     cost: 46,
     colorPrimary: '#A3E635',
     colorSecondary: '#FACC15',
+  },
+  {
+    id: 'bubble-stream',
+    name: 'Bubble Stream',
+    description: 'Air bubbles rising behind you',
+    cost: 48,
+    colorPrimary: '#67E8F9',
+    colorSecondary: '#E0F2FE',
+    round: true,
   },
 ];
 
@@ -447,6 +475,13 @@ export function resolveHatColors(hatId: HatId, tint?: string | null): ResolvedHa
         secondary: cleanTint ? shadeHexColor(cleanTint, -0.22) : '#B4935A',
         accent: cleanTint ? shadeHexColor(cleanTint, -0.45) : '#7C4A21',
         detail: '#FEF3C7',
+      };
+    case 'diving-mask':
+      return {
+        primary: cleanTint ?? '#F97316',
+        secondary: cleanTint ? shadeHexColor(cleanTint, -0.22) : '#C2410C',
+        accent: cleanTint ? shadeHexColor(cleanTint, 0.45) : '#FDE047',
+        detail: '#BAE6FD',
       };
     default:
       return {
